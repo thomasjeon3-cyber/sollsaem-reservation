@@ -584,6 +584,22 @@ body {
 .popt-title { font-size: 12px; font-weight: 900; color: var(--dark); margin-bottom: 3px; }
 .popt-desc  { font-size: 10px; color: #777; line-height: 1.45; }
 
+/* PRINT DIALOG ENHANCEMENTS */
+.pmode-tabs { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 9px; margin-bottom: 10px; }
+.pmode-btn {
+  flex: 1; padding: 6px 8px; border: none; border-radius: 7px; background: transparent;
+  font-family: inherit; font-size: 11px; font-weight: 800; color: #777; cursor: pointer; transition: all .14s;
+}
+.pmode-btn.on { background: var(--dark); color: #fff; }
+.pfac-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.pfac-chk {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+  border-radius: 20px; border: 1.5px solid var(--border); background: #FAFAF8;
+  font-size: 11px; font-weight: 700; color: #555; cursor: pointer; transition: all .12s; user-select: none;
+}
+.pfac-chk input { width: 13px; height: 13px; cursor: pointer; margin: 0; }
+.pfac-chk.on { background: #fff; color: var(--dark); }
+
 /* ══════════════════════════════════════════════
    9. MOBILE VIEW & RESPONSIVE
 ══════════════════════════════════════════════ */
@@ -677,68 +693,77 @@ body {
 
 <!-- PRINT DIALOG -->
 <div id="print-overlay" class="modal-overlay" onclick="if(event.target===this)closePrintDialog()">
-  <div class="modal-box" style="max-width:480px">
+  <div class="modal-box" style="max-width:520px">
     <div class="modal-hdr">
       <div>
-        <div class="modal-title">🖨️ 출력 형식 선택</div>
-        <div class="modal-sub">선택한 연/월 기준으로 인쇄용 보고서를 생성합니다</div>
+        <div class="modal-title">🖨️ 출력 설정 및 형식 선택</div>
+        <div class="modal-sub">기간과 출력할 시설을 선택한 뒤 원하는 보고서 형식을 클릭하세요</div>
       </div>
       <button class="modal-close" onclick="closePrintDialog()">✕</button>
     </div>
-    <div style="padding:12px 18px 0; display:flex; align-items:center; gap:8px;">
-      <span style="font-size:11px;font-weight:700;color:#555;flex-shrink:0">출력 월</span>
-      <select id="print-year-sel" class="dash-select" style="flex:1"></select>
-      <select id="print-month-sel" class="dash-select" style="flex:1"></select>
+
+    <!-- 1. 출력 기간 설정 (월별 / 기간 직접 지정) -->
+    <div style="padding:14px 18px 10px; border-bottom:1px solid var(--border);">
+      <div class="pmode-tabs">
+        <button class="pmode-btn on" id="pmode-month" onclick="setPrintPeriodMode('month')">📅 월별 선택</button>
+        <button class="pmode-btn"    id="pmode-range" onclick="setPrintPeriodMode('range')">📆 기간 직접 지정</button>
+      </div>
+
+      <!-- 월별 선택 -->
+      <div id="print-month-wrap" style="display:flex; align-items:center; gap:8px;">
+        <select id="print-year-sel" class="dash-select" style="flex:1"></select>
+        <select id="print-month-sel" class="dash-select" style="flex:1"></select>
+      </div>
+
+      <!-- 기간 직접 지정 -->
+      <div id="print-range-wrap" style="display:none; flex-direction:column; gap:7px;">
+        <div style="display:flex; align-items:center; gap:6px;">
+          <input id="print-date-from" type="date" class="dash-select" style="flex:1;padding:6px 8px">
+          <span style="font-size:12px;font-weight:700;color:#888">~</span>
+          <input id="print-date-to"   type="date" class="dash-select" style="flex:1;padding:6px 8px">
+        </div>
+        <div style="display:flex; gap:5px; flex-wrap:wrap;">
+          <button type="button" class="act-btn light" style="padding:3px 9px;font-size:10px" onclick="setPrintQuickRange('thisMonth')">이번 달</button>
+          <button type="button" class="act-btn light" style="padding:3px 9px;font-size:10px" onclick="setPrintQuickRange('quarter')">최근 3개월</button>
+          <button type="button" class="act-btn light" style="padding:3px 9px;font-size:10px" onclick="setPrintQuickRange('thisYear')">올해 전체</button>
+        </div>
+      </div>
     </div>
+
+    <!-- 2. 출력할 시설 선택 (체크박스) -->
+    <div style="padding:12px 18px 10px; border-bottom:1px solid var(--border);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <span style="font-size:11px;font-weight:800;color:#666">🏨 출력할 시설 선택</span>
+        <div style="display:flex; gap:5px;">
+          <button type="button" class="act-btn light" style="padding:3px 8px;font-size:10px" onclick="printFacToggleAll(true)">전체 선택</button>
+          <button type="button" class="act-btn light" style="padding:3px 8px;font-size:10px" onclick="printFacToggleAll(false)">전체 해제</button>
+        </div>
+      </div>
+      <div class="pfac-grid" id="print-fac-list"></div>
+    </div>
+
+    <!-- 3. 출력 형식 버튼 4종 -->
     <div style="padding:12px 18px 16px; display:grid; grid-template-columns:1fr 1fr; gap:10px;">
       <button class="popt" onclick="doPrint('monthly')">
         <div class="popt-icon">📅</div>
-        <div class="popt-title">월별 전체 예약</div>
-        <div class="popt-desc">선택한 월의 전체 예약을<br>날짜순 표로 출력</div>
+        <div class="popt-title">월별 · 기간별 예약현황</div>
+        <div class="popt-desc">선택한 기간과 시설의 예약을<br>날짜순 전체 표로 출력</div>
       </button>
       <button class="popt" onclick="doPrint('facility')">
         <div class="popt-icon">🏨</div>
         <div class="popt-title">시설별 예약현황</div>
-        <div class="popt-desc">선택한 월을 시설별로<br>구분하여 출력</div>
-      </button>
-      <button class="popt" onclick="openDateFacilityPicker()">
-        <div class="popt-icon">📋</div>
-        <div class="popt-title">선택 날짜 상세</div>
-        <div class="popt-desc">달력에서 선택한 날짜의<br>예약을 시설별 선택 출력</div>
+        <div class="popt-desc">선택한 기간의 예약을<br>체크된 시설별로 구분 출력</div>
       </button>
       <button class="popt" onclick="doPrint('summary')">
         <div class="popt-icon">📊</div>
-        <div class="popt-title">월별 통계 요약</div>
-        <div class="popt-desc">시설별 건수·박수·가동률<br>및 일별 히트맵 출력</div>
+        <div class="popt-title">기간 · 월별 통계 요약</div>
+        <div class="popt-desc">체크된 시설별 건수·박수·<br>가동률 및 히트맵 출력</div>
       </button>
-    </div>
-  </div>
-</div>
-
-<!-- DATE FACILITY PICKER -->
-<div id="date-fac-overlay" class="modal-overlay" onclick="if(event.target===this)closeDateFacilityPicker()">
-  <div class="modal-box" style="max-width:400px">
-    <div class="modal-hdr">
-      <div>
-        <div class="modal-title">📋 날짜 상세 출력</div>
-        <div class="modal-sub" id="dfp-date-label"></div>
-      </div>
-      <button class="modal-close" onclick="closeDateFacilityPicker()">✕</button>
-    </div>
-    <div style="padding:14px 18px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <span style="font-size:11px;font-weight:800;color:#777">출력할 시설 선택</span>
-        <div style="display:flex;gap:6px;">
-          <button onclick="dfpToggleAll(true)" class="act-btn light" style="padding:3px 8px;font-size:10px">전체 선택</button>
-          <button onclick="dfpToggleAll(false)" class="act-btn light" style="padding:3px 8px;font-size:10px">전체 해제</button>
-        </div>
-      </div>
-      <div id="dfp-fac-list" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;"></div>
-      <div id="dfp-empty" style="display:none;padding:22px;text-align:center;color:#999;font-size:12px">해당 날짜에 예약이 없습니다.</div>
-    </div>
-    <div class="modal-footer">
-      <button class="modal-btn ghost" onclick="closeDateFacilityPicker()">취소</button>
-      <button class="modal-btn primary" id="dfp-print-btn" onclick="dfpDoPrint()">🖨️ 출력</button>
+      <button class="popt" onclick="doPrint('date')">
+        <div class="popt-icon">📋</div>
+        <div class="popt-title">선택 날짜 상세</div>
+        <div class="popt-desc">달력에서 선택한 날짜의 예약을<br>체크된 시설만 카드형 출력</div>
+      </button>
     </div>
   </div>
 </div>
@@ -1185,14 +1210,9 @@ function isRowInPeriod(r, startStr, endStr) {
   return r.시작 <= endStr && effEnd > startStr;
 }
 
-/* 시설별 정밀 가동률 계산 (일반 객실과 VIP룸 완전 독립 집계 · 0방/당일치기 미차감) */
-function calcOccupancyDetail(grp, rows, year, month) {
+/* 임의 기간(startStr ~ endStr) 기준 시설별 정밀 가동률 계산 */
+function calcOccupancyByRange(grp, rows, startStr, endStr) {
   const cap = ROOM_CAPACITY[grp];
-  const isYearly = (month === -1);
-  const startStr = isYearly ? `${year}-01-01` : `${year}-${p(month+1)}-01`;
-  const lastDay  = isYearly ? 31 : new Date(year, month + 1, 0).getDate();
-  const endStr   = isYearly ? `${year}-12-31` : `${year}-${p(month+1)}-${p(lastDay)}`;
-
   const facRows = rows.filter(r => r.그룹 === grp && isRowInPeriod(r, startStr, endStr));
   let totalDays = 0, wkdayDays = 0, wkndDays = 0;
   let usedRegularAll = 0, usedRegularWkday = 0, usedRegularWknd = 0, usedVip = 0;
@@ -1238,6 +1258,15 @@ function calcOccupancyDetail(grp, rows, year, month) {
   };
 }
 
+/* 연/월 단위 래퍼 (기존 호출 호환) */
+function calcOccupancyDetail(grp, rows, year, month) {
+  const isYearly = (month === -1);
+  const startStr = isYearly ? `${year}-01-01` : `${year}-${p(month+1)}-01`;
+  const lastDay  = isYearly ? 31 : new Date(year, month + 1, 0).getDate();
+  const endStr   = isYearly ? `${year}-12-31` : `${year}-${p(month+1)}-${p(lastDay)}`;
+  return calcOccupancyByRange(grp, rows, startStr, endStr);
+}
+
 /* 토스트 알림 (alert() 완전 대체) */
 function showToast(msg, type = "info", duration = 3200) {
   const wrap = document.getElementById("toast-container");
@@ -1253,24 +1282,23 @@ function showToast(msg, type = "info", duration = 3200) {
 }
 
 /* ══════════════════════════════════════════════
-   4. DATA LOADING, CACHING & PARSING
+   4. DATA LOADING & LOCAL CACHE (1단계 보안 강화)
 ══════════════════════════════════════════════ */
 function reloadCSV() { loadCSV(CSV_FILE); }
 
 function loadCSV(url) {
-  document.getElementById("ld-sub").textContent = "구글 시트 실시간 CSV를 불러오는 중...";
+  document.getElementById("ld-sub").textContent = "구글 시트에서 최신 예약 데이터를 가져오고 있습니다...";
   document.getElementById("ld").classList.remove("off");
   document.getElementById("er").classList.add("off");
+  document.getElementById("app").classList.remove("on");
+
   const cacheBust = url + (url.includes("?") ? "&" : "?") + "t=" + Date.now();
   try {
     Papa.parse(cacheBust, {
       download: true, header: true, skipEmptyLines: true, encoding: "UTF-8",
       complete: res => {
-        if ((!res.data || !res.data.length) && res.errors.length) {
-          showErr();
-        } else {
-          procData(res.data, "구글 시트 실시간");
-        }
+        if ((!res.data || !res.data.length) && res.errors.length) showErr();
+        else procData(res.data, "구글 시트 실시간");
       },
       error: () => showErr()
     });
@@ -2568,8 +2596,10 @@ function renderMobCards() {
 }
 
 /* ══════════════════════════════════════════════
-   14. PRINT SYSTEM (1단계 선택 월 버그 & alert 제거)
+   14. PRINT SYSTEM (월별·기간별·시설별 체크 출력 지원)
 ══════════════════════════════════════════════ */
+let printPeriodMode = "month"; /* 'month' | 'range' */
+
 function openPrintDialog() {
   const ySel = document.getElementById("print-year-sel");
   const mSel = document.getElementById("print-month-sel");
@@ -2579,36 +2609,126 @@ function openPrintDialog() {
   mSel.innerHTML = MONTHS.map((m, i) => `<option value="${i}">${m}</option>`).join("");
   ySel.value = String(curYear);
   mSel.value = String(curMonth);
+
+  /* 기간 직접 지정 기본값 = 현재 보고 있는 월의 1일~말일 */
+  const lastD = new Date(curYear, curMonth + 1, 0).getDate();
+  document.getElementById("print-date-from").value = `${curYear}-${p(curMonth+1)}-01`;
+  document.getElementById("print-date-to").value   = `${curYear}-${p(curMonth+1)}-${p(lastD)}`;
+
+  /* 시설 체크박스 생성 (현재 달력 필터가 걸려 있으면 해당 시설만 체크, 아니면 전체 체크) */
+  const facWrap = document.getElementById("print-fac-list");
+  facWrap.innerHTML = Object.entries(LOCS).map(([grp, loc]) => {
+    const checked = !filterLoc || filterLoc === grp;
+    return `<label class="pfac-chk${checked ? " on" : ""}" style="${checked ? `border-color:${loc.color};background:${loc.light}55` : ""}">
+      <input type="checkbox" value="${escHtml(grp)}" ${checked ? "checked" : ""}
+        style="accent-color:${loc.color}" onchange="onPrintFacChange(this,'${loc.color}','${loc.light}')">
+      <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${loc.color}"></span>
+      <span>${escHtml(loc.label)}</span>
+    </label>`;
+  }).join("");
+
   document.getElementById("print-overlay").classList.add("show");
 }
+
 function closePrintDialog() { document.getElementById("print-overlay").classList.remove("show"); }
-function getPrintYM() {
-  return {
-    y: parseInt(document.getElementById("print-year-sel").value, 10) || curYear,
-    m: parseInt(document.getElementById("print-month-sel").value, 10) ?? curMonth
-  };
+
+function setPrintPeriodMode(mode) {
+  printPeriodMode = mode;
+  document.getElementById("pmode-month").classList.toggle("on", mode === "month");
+  document.getElementById("pmode-range").classList.toggle("on", mode === "range");
+  document.getElementById("print-month-wrap").style.display = mode === "month" ? "flex" : "none";
+  document.getElementById("print-range-wrap").style.display = mode === "range" ? "flex" : "none";
 }
 
-function printHead(title, py, pm) {
+function setPrintQuickRange(preset) {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth();
+  let s = "", e = "";
+  if (preset === "thisMonth") {
+    const ld = new Date(y, m + 1, 0).getDate();
+    s = `${y}-${p(m+1)}-01`; e = `${y}-${p(m+1)}-${p(ld)}`;
+  } else if (preset === "quarter") {
+    const fromD = new Date(y, m - 2, 1);
+    const ld = new Date(y, m + 1, 0).getDate();
+    s = `${fromD.getFullYear()}-${p(fromD.getMonth()+1)}-01`;
+    e = `${y}-${p(m+1)}-${p(ld)}`;
+  } else if (preset === "thisYear") {
+    s = `${y}-01-01`; e = `${y}-12-31`;
+  }
+  document.getElementById("print-date-from").value = s;
+  document.getElementById("print-date-to").value   = e;
+}
+
+function onPrintFacChange(cb, color, light) {
+  const lbl = cb.closest(".pfac-chk");
+  lbl.classList.toggle("on", cb.checked);
+  lbl.style.borderColor = cb.checked ? color : "var(--border)";
+  lbl.style.background  = cb.checked ? light + "55" : "#FAFAF8";
+}
+
+function printFacToggleAll(checked) {
+  document.querySelectorAll("#print-fac-list input[type=checkbox]").forEach(cb => {
+    cb.checked = checked;
+    const loc = getLoc(cb.value);
+    onPrintFacChange(cb, loc.color, loc.light);
+  });
+}
+
+function getSelectedPrintFacs() {
+  return [...document.querySelectorAll("#print-fac-list input[type=checkbox]:checked")].map(cb => cb.value);
+}
+
+function getPrintRange() {
+  if (printPeriodMode === "month") {
+    const y = parseInt(document.getElementById("print-year-sel").value, 10) || curYear;
+    const mVal = parseInt(document.getElementById("print-month-sel").value, 10);
+    const m = isNaN(mVal) ? curMonth : mVal;
+    const lastD = new Date(y, m + 1, 0).getDate();
+    return {
+      mode: "month", y, m,
+      startStr: `${y}-${p(m+1)}-01`,
+      endStr: `${y}-${p(m+1)}-${p(lastD)}`,
+      label: `${y}년 ${MONTHS[m]}`
+    };
+  } else {
+    const s = document.getElementById("print-date-from").value;
+    const e = document.getElementById("print-date-to").value;
+    if (!s || !e) { showToast("시작일과 종료일을 모두 선택해 주세요.", "warn"); return null; }
+    if (e < s)    { showToast("종료일이 시작일보다 빠를 수 없습니다.", "err"); return null; }
+    return { mode: "range", startStr: s, endStr: e, label: `${s} ~ ${e}` };
+  }
+}
+
+function printHead(title, periodLabel, selectedFacs) {
   const now = new Date();
   const ts = `${now.getFullYear()}.${p(now.getMonth()+1)}.${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}`;
+  const facBadges = selectedFacs.map(grp => {
+    const l = getLoc(grp);
+    return `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px">
+      <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${l.color}"></span>
+      <span style="font-size:10px;color:#444;font-weight:700">${escHtml(l.label)}</span>
+    </span>`;
+  }).join("");
+
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8">
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
   <title>${escHtml(title)}</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:'Noto Sans KR',sans-serif;color:#1A1714;background:#fff;padding:16px 18px}
-    .ph{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px;padding-bottom:8px;border-bottom:2px solid #1A1714}
+    .ph{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px;padding-bottom:8px;border-bottom:2px solid #1A1714}
     h1{font-size:16px;font-weight:900}
+    .fleg{margin-bottom:12px;padding:6px 10px;background:#FAFAF8;border-radius:6px;border:1px solid #EEE}
     table{width:100%;border-collapse:collapse;font-size:10px}
     th,td{padding:5px 7px;border-bottom:1px solid #EEE}
     th{background:#1A1714;color:#fff;text-align:left}
     @media print{*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}@page{margin:12mm 10mm}}
   </style></head><body>
   <div class="ph">
-    <div><h1>🌲 ${escHtml(title)}</h1><div style="font-size:10px;color:#777">${py}년 ${MONTHS[pm]} 기준</div></div>
+    <div><h1>🌲 ${escHtml(title)}</h1><div style="font-size:10px;color:#777;margin-top:2px">조회 기간: ${escHtml(periodLabel)}</div></div>
     <div style="font-size:9px;color:#999">출력: ${ts}</div>
-  </div>`;
+  </div>
+  <div class="fleg"><span style="font-size:9px;color:#888;margin-right:8px">선택 시설:</span>${facBadges}</div>`;
 }
 
 function openPrintWin(html) {
@@ -2620,118 +2740,181 @@ function openPrintWin(html) {
 }
 
 function doPrint(type) {
+  const selectedFacs = getSelectedPrintFacs();
+  if (!selectedFacs.length) {
+    showToast("출력할 시설을 하나 이상 선택해 주세요.", "warn");
+    return;
+  }
+
+  /* ④ 선택 날짜 상세 출력 */
+  if (type === "date") {
+    if (!selDay) {
+      closePrintDialog();
+      showToast("먼저 달력에서 출력할 날짜를 선택해 주세요.", "warn");
+      return;
+    }
+    closePrintDialog();
+    const ds = dk(curYear, curMonth, selDay);
+    const dow = WEEK[new Date(curYear, curMonth, selDay).getDay()];
+    const res = DATA.filter(r => isActiveOnDay(r, ds) && selectedFacs.includes(r.그룹));
+    let body = printHead(`${curYear}년 ${curMonth+1}월 ${selDay}일 (${dow}) 예약 상세`, `${ds} (총 ${res.length}건)`, selectedFacs);
+    if (!res.length) {
+      body += `<div style="padding:32px;text-align:center;color:#999;font-size:13px">선택한 시설의 예약 내역이 없습니다.</div>`;
+    } else {
+      body += `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">`;
+      res.forEach(r => {
+        const loc = getLoc(r.그룹);
+        body += `<div style="border-radius:10px;overflow:hidden;border:1px solid #E5E7EB;break-inside:avoid">
+          <div style="background:${loc.color};padding:7px 12px;display:flex;justify-content:space-between;align-items:center;color:#fff">
+            <strong style="font-size:12px">${escHtml(r.그룹)}${r.그룹!==r.지역?" · "+escHtml(r.지역):""}</strong>
+            ${r.vip==="사용"?'<span style="background:rgba(255,255,255,.25);font-size:9px;padding:2px 7px;border-radius:8px;font-weight:700">⭐ VIP</span>':""}
+          </div>
+          <div style="background:${loc.light};padding:10px 12px;font-size:11px">
+            <div style="font-weight:900;font-size:13px;margin-bottom:6px">${escHtml(r.부서)}</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;color:#444">
+              <div><span style="color:#888;font-size:9px">신청자 </span>${escHtml(r.신청자)}</div>
+              <div><span style="color:#888;font-size:9px">객실 </span>${escHtml(formatRoomText(r))}</div>
+              <div style="grid-column:span 2"><span style="color:#888;font-size:9px">사용자 </span>${escHtml(r.사용자)}</div>
+              <div style="grid-column:span 2;background:rgba(0,0,0,.04);border-radius:5px;padding:4px 7px;margin-top:3px;font-size:10px">
+                📆 <strong style="color:${loc.color}">${r.시작} ~ ${r.종료}</strong> (${getStayLabel(r)})
+              </div>
+            </div>
+          </div>
+        </div>`;
+      });
+      body += `</div>`;
+    }
+    body += `</body></html>`;
+    openPrintWin(body);
+    return;
+  }
+
+  /* ① 월별·기간별 / ② 시설별 / ③ 통계 요약 공통 기간 필터 */
+  const range = getPrintRange();
+  if (!range) return;
   closePrintDialog();
-  const { y: py, m: pm } = getPrintYM();
-  const startStr = `${py}-${p(pm+1)}-01`;
-  const lastD = new Date(py, pm + 1, 0).getDate();
-  const endStr = `${py}-${p(pm+1)}-${p(lastD)}`;
-  const monthRows = DATA.filter(r => isRowInPeriod(r, startStr, endStr)).sort((a, b) => a.시작.localeCompare(b.시작));
+
+  const rows = DATA.filter(r => selectedFacs.includes(r.그룹) && isRowInPeriod(r, range.startStr, range.endStr))
+                   .sort((a, b) => a.시작.localeCompare(b.시작));
 
   if (type === "monthly") {
-    let body = printHead(`${py}년 ${MONTHS[pm]} 전체 예약현황`, py, pm);
-    body += `<table><thead><tr><th>시설</th><th>부서</th><th>신청자</th><th>사용자</th><th style="text-align:center">기간</th><th style="text-align:center">숙박</th><th style="text-align:center">일반방</th><th style="text-align:center">VIP</th></tr></thead><tbody>`;
-    monthRows.forEach((r, i) => {
-      body += `<tr style="background:${i%2?'#FAFAF8':'#fff'}"><td><strong>${escHtml(r.그룹)}</strong></td><td>${escHtml(r.부서)}</td><td>${escHtml(r.신청자)}</td><td>${escHtml(r.사용자)}</td><td style="text-align:center">${r.시작}~${r.종료}</td><td style="text-align:center">${getStayLabel(r)}</td><td style="text-align:center">${r.방수}</td><td style="text-align:center">${r.vip==="사용"?"⭐":""}</td></tr>`;
-    });
-    body += `</tbody></table></body></html>`;
+    let body = printHead(`${range.label} 예약현황`, `${range.label} · 총 ${rows.length}건`, selectedFacs);
+    if (!rows.length) {
+      body += `<div style="padding:32px;text-align:center;color:#999;font-size:13px">선택한 기간 및 시설에 해당하는 예약이 없습니다.</div>`;
+    } else {
+      body += `<table><thead><tr><th>시설</th><th>부서</th><th>신청자</th><th>사용자</th><th style="text-align:center">기간</th><th style="text-align:center">숙박</th><th style="text-align:center">일반방</th><th style="text-align:center">VIP</th></tr></thead><tbody>`;
+      rows.forEach((r, i) => {
+        const loc = getLoc(r.그룹);
+        body += `<tr style="background:${i%2?'#FAFAF8':'#fff'}">
+          <td><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${loc.color};margin-right:4px"></span><strong>${escHtml(r.그룹)}</strong></td>
+          <td>${escHtml(r.부서)}</td><td>${escHtml(r.신청자)}</td><td>${escHtml(r.사용자)}</td>
+          <td style="text-align:center;white-space:nowrap">${r.시작}~${r.종료}</td>
+          <td style="text-align:center;font-weight:700">${getStayLabel(r)}</td>
+          <td style="text-align:center">${r.방수}</td>
+          <td style="text-align:center">${r.vip==="사용"?"⭐":""}</td>
+        </tr>`;
+      });
+      body += `</tbody></table>`;
+    }
+    body += `</body></html>`;
     openPrintWin(body);
   } else if (type === "facility") {
-    let body = printHead(`${py}년 ${MONTHS[pm]} 시설별 예약현황`, py, pm);
-    Object.entries(LOCS).forEach(([grp, loc]) => {
-      const rows = monthRows.filter(r => r.그룹 === grp);
-      if (!rows.length) return;
-      const occ = calcOccupancyDetail(grp, DATA, py, pm);
-      body += `<div style="margin-bottom:14px">
+    let body = printHead(`${range.label} 시설별 예약현황`, `${range.label} · 총 ${rows.length}건`, selectedFacs);
+    let hasAny = false;
+    selectedFacs.forEach(grp => {
+      const loc = getLoc(grp);
+      const fRows = rows.filter(r => r.그룹 === grp);
+      if (!fRows.length) return;
+      hasAny = true;
+      const occ = calcOccupancyByRange(grp, DATA, range.startStr, range.endStr);
+      const showRoomCol = grp === "평창연수원" || fRows.some(r => r.호실);
+      body += `<div style="margin-bottom:16px;break-inside:avoid">
         <div style="background:${loc.color};color:#fff;padding:6px 10px;border-radius:6px 6px 0 0;display:flex;justify-content:space-between;font-size:11px">
           <strong>${escHtml(loc.label)}</strong>
-          <span>${rows.length}건${occ.occAll!==null ? ` · 일반 가동률 ${occ.occAll}% (주말 ${occ.occWknd}%)${occ.occVip!==null?` · VIP ${occ.occVip}%`:""}` : ""}</span>
+          <span>${fRows.length}건${occ.occAll!==null ? ` · 일반 가동률 ${occ.occAll}% (주말 ${occ.occWknd}%)${occ.occVip!==null?` · VIP ${occ.occVip}%`:""}` : ""}</span>
         </div>
-        <table><thead><tr style="background:${loc.light};color:#1A1714"><th style="background:${loc.light};color:#1A1714">부서</th><th style="background:${loc.light};color:#1A1714">신청자</th><th style="background:${loc.light};color:#1A1714">사용자</th><th style="background:${loc.light};color:#1A1714;text-align:center">기간</th><th style="background:${loc.light};color:#1A1714;text-align:center">숙박</th><th style="background:${loc.light};color:#1A1714;text-align:center">일반방</th><th style="background:${loc.light};color:#1A1714;text-align:center">VIP</th></tr></thead><tbody>`;
-      rows.forEach(r => {
-        body += `<tr><td>${escHtml(r.부서)}</td><td>${escHtml(r.신청자)}</td><td>${escHtml(r.사용자)}</td><td style="text-align:center">${r.시작}~${r.종료}</td><td style="text-align:center">${getStayLabel(r)}</td><td style="text-align:center">${r.방수}</td><td style="text-align:center">${r.vip==="사용"?"⭐":""}</td></tr>`;
+        <table><thead><tr style="background:${loc.light};color:#1A1714">
+          <th style="background:${loc.light};color:#1A1714">부서</th>
+          <th style="background:${loc.light};color:#1A1714">신청자</th>
+          <th style="background:${loc.light};color:#1A1714">사용자</th>
+          <th style="background:${loc.light};color:#1A1714;text-align:center">기간</th>
+          <th style="background:${loc.light};color:#1A1714;text-align:center">숙박</th>
+          <th style="background:${loc.light};color:#1A1714;text-align:center">일반방</th>
+          ${showRoomCol ? `<th style="background:${loc.light};color:#1A1714;text-align:center">호실</th>` : ""}
+          <th style="background:${loc.light};color:#1A1714;text-align:center">VIP</th>
+        </tr></thead><tbody>`;
+      fRows.forEach((r, i) => {
+        body += `<tr style="background:${i%2?loc.light+'44':'#fff'}">
+          <td>${escHtml(r.부서)}</td><td>${escHtml(r.신청자)}</td><td>${escHtml(r.사용자)}</td>
+          <td style="text-align:center;white-space:nowrap">${r.시작}~${r.종료}</td>
+          <td style="text-align:center;font-weight:700">${getStayLabel(r)}</td>
+          <td style="text-align:center">${r.방수}</td>
+          ${showRoomCol ? `<td style="text-align:center;font-weight:700;color:${loc.color}">${escHtml(r.호실)}</td>` : ""}
+          <td style="text-align:center">${r.vip==="사용"?"⭐":""}</td>
+        </tr>`;
       });
       body += `</tbody></table></div>`;
     });
+    if (!hasAny) {
+      body += `<div style="padding:32px;text-align:center;color:#999;font-size:13px">선택한 기간 및 시설에 해당하는 예약이 없습니다.</div>`;
+    }
     body += `</body></html>`;
     openPrintWin(body);
   } else if (type === "summary") {
-    let body = printHead(`${py}년 ${MONTHS[pm]} 예약 통계 요약`, py, pm);
-    body += `<table style="margin-bottom:16px"><thead><tr><th>시설</th><th style="text-align:center">예약건수</th><th style="text-align:center">누적박수</th><th style="text-align:center">일반Room-Nights</th><th style="text-align:center">일반 가동률</th><th style="text-align:center">평일 가동률</th><th style="text-align:center">주말 가동률</th><th style="text-align:center">VIP 가동률</th></tr></thead><tbody>`;
-    Object.entries(LOCS).forEach(([grp, loc]) => {
-      const rows = monthRows.filter(r => r.그룹 === grp);
-      const occ = calcOccupancyDetail(grp, DATA, py, pm);
-      body += `<tr><td><strong>${escHtml(loc.label)}</strong></td><td style="text-align:center">${rows.length}건</td><td style="text-align:center">${rows.reduce((s,r)=>s+getStayNights(r),0)}박</td><td style="text-align:center">${occ.roomNights}실박</td><td style="text-align:center"><strong>${occ.occAll!==null?occ.occAll+"%":"—"}</strong></td><td style="text-align:center">${occ.occWkday!==null?occ.occWkday+"%":"—"}</td><td style="text-align:center">${occ.occWknd!==null?occ.occWknd+"%":"—"}</td><td style="text-align:center">${occ.occVip!==null?occ.occVip+"%":"—"}</td></tr>`;
+    let body = printHead(`${range.label} 예약 통계 요약`, `${range.label} · 총 ${rows.length}건`, selectedFacs);
+    body += `<table style="margin-bottom:16px"><thead><tr>
+      <th>시설</th><th style="text-align:center">예약건수</th><th style="text-align:center">누적박수</th>
+      <th style="text-align:center">일반Room-Nights</th><th style="text-align:center">일반 가동률</th>
+      <th style="text-align:center">평일 가동률</th><th style="text-align:center">주말 가동률</th><th style="text-align:center">VIP 가동률</th>
+    </tr></thead><tbody>`;
+
+    let totCnt = 0, totNights = 0, totRN = 0;
+    selectedFacs.forEach(grp => {
+      const loc = getLoc(grp);
+      const fRows = rows.filter(r => r.그룹 === grp);
+      const occ = calcOccupancyByRange(grp, DATA, range.startStr, range.endStr);
+      const nights = fRows.reduce((s, r) => s + getStayNights(r), 0);
+      totCnt += fRows.length; totNights += nights; totRN += occ.roomNights;
+      body += `<tr>
+        <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${loc.color};margin-right:5px"></span><strong>${escHtml(loc.label)}</strong></td>
+        <td style="text-align:center;font-weight:700">${fRows.length}건</td>
+        <td style="text-align:center">${nights}박</td>
+        <td style="text-align:center">${occ.roomNights}실박</td>
+        <td style="text-align:center"><strong>${occ.occAll!==null?occ.occAll+"%":"—"}</strong></td>
+        <td style="text-align:center">${occ.occWkday!==null?occ.occWkday+"%":"—"}</td>
+        <td style="text-align:center">${occ.occWknd!==null?occ.occWknd+"%":"—"}</td>
+        <td style="text-align:center">${occ.occVip!==null?occ.occVip+"%":"—"}</td>
+      </tr>`;
     });
-    body += `</tbody></table>`;
-    /* [1단계 수정] 선택한 py, pm 기준 일자별 히트맵 생성 */
-    body += `<div style="font-size:10px;font-weight:900;color:#777;margin-bottom:6px">${py}년 ${MONTHS[pm]} 일자별 예약 건수</div><div style="display:flex;flex-wrap:wrap;gap:4px">`;
-    for (let d = 1; d <= lastD; d++) {
-      const ds = dk(py, pm, d);
-      const cnt = monthRows.filter(r => isActiveOnDay(r, ds)).length;
-      const bg = cnt === 0 ? "#F0EDE6" : cnt <= 2 ? "#DBEAFE" : cnt <= 5 ? "#93C5FD" : "#1D6FA4";
-      const tc = cnt >= 3 ? "#fff" : "#444";
-      body += `<div style="width:32px;height:32px;border-radius:6px;background:${bg};color:${tc};display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:9px"><strong>${d}</strong><span>${cnt?cnt+"건":""}</span></div>`;
+    body += `<tr style="background:#F6F4EF;font-weight:900;border-top:2px solid #1A1714">
+      <td>합 계</td><td style="text-align:center">${totCnt}건</td><td style="text-align:center">${totNights}박</td>
+      <td style="text-align:center">${totRN}실박</td><td colspan="4" style="text-align:center;color:#888">—</td>
+    </tr></tbody></table>`;
+
+    /* 기간이 62일 이하일 때 일자별 예약 건수 히트맵 표시 */
+    const totalSpanDays = diffDays(range.startStr, range.endStr) + 1;
+    if (totalSpanDays > 0 && totalSpanDays <= 62) {
+      body += `<div style="font-size:10px;font-weight:900;color:#777;margin-bottom:6px">${range.label} 일자별 예약 건수</div><div style="display:flex;flex-wrap:wrap;gap:4px">`;
+      let cur = new Date(range.startStr + "T00:00:00");
+      const endD = new Date(range.endStr + "T00:00:00");
+      while (cur <= endD) {
+        const ds = `${cur.getFullYear()}-${p(cur.getMonth()+1)}-${p(cur.getDate())}`;
+        const cnt = rows.filter(r => isActiveOnDay(r, ds)).length;
+        const bg = cnt === 0 ? "#F0EDE6" : cnt <= 2 ? "#DBEAFE" : cnt <= 5 ? "#93C5FD" : "#1D6FA4";
+        const tc = cnt >= 3 ? "#fff" : "#444";
+        const dLbl = totalSpanDays > 31 ? `${cur.getMonth()+1}/${cur.getDate()}` : `${cur.getDate()}`;
+        body += `<div style="width:34px;height:34px;border-radius:6px;background:${bg};color:${tc};display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:9px"><strong>${dLbl}</strong><span>${cnt?cnt+"건":""}</span></div>`;
+        cur.setDate(cur.getDate() + 1);
+      }
+      body += `</div>`;
     }
-    body += `</div></body></html>`;
+    body += `</body></html>`;
     openPrintWin(body);
   }
 }
 
-function openDateFacilityPicker() {
-  if (!selDay) {
-    closePrintDialog();
-    showToast("먼저 달력에서 출력할 날짜를 선택해 주세요.", "warn");
-    return;
-  }
-  const ds = dk(curYear, curMonth, selDay);
-  const dow = WEEK[new Date(curYear, curMonth, selDay).getDay()];
-  const allRes = DATA.filter(r => isActiveOnDay(r, ds));
-  document.getElementById("dfp-date-label").textContent = `${curYear}년 ${curMonth+1}월 ${selDay}일 (${dow}) · 총 ${allRes.length}건`;
-
-  const listEl = document.getElementById("dfp-fac-list");
-  const emptyEl = document.getElementById("dfp-empty");
-  const btn = document.getElementById("dfp-print-btn");
-  listEl.innerHTML = "";
-
-  if (!allRes.length) {
-    listEl.style.display = "none"; emptyEl.style.display = "block"; btn.disabled = true;
-  } else {
-    listEl.style.display = "flex"; emptyEl.style.display = "none"; btn.disabled = false;
-    const grpMap = {};
-    allRes.forEach(r => { (grpMap[r.그룹] = grpMap[r.그룹] || []).push(r); });
-    Object.entries(grpMap).forEach(([grp, rows]) => {
-      const loc = getLoc(grp);
-      listEl.innerHTML += `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:#FAFAF8;border:1.5px solid ${loc.color};border-radius:8px;cursor:pointer">
-        <input type="checkbox" value="${escHtml(grp)}" checked style="accent-color:${loc.color}">
-        <span style="flex:1;font-size:12px;font-weight:700">${escHtml(grp)}</span>
-        <span style="font-size:11px;font-weight:800;color:${loc.color}">${rows.length}건</span>
-      </label>`;
-    });
-  }
-  closePrintDialog();
-  document.getElementById("date-fac-overlay").classList.add("show");
-}
-function closeDateFacilityPicker() { document.getElementById("date-fac-overlay").classList.remove("show"); }
-function dfpToggleAll(chk) {
-  document.querySelectorAll("#dfp-fac-list input[type=checkbox]").forEach(cb => cb.checked = chk);
-}
-function dfpDoPrint() {
-  const selected = [...document.querySelectorAll("#dfp-fac-list input[type=checkbox]:checked")].map(cb => cb.value);
-  if (!selected.length) { showToast("출력할 시설을 하나 이상 선택해 주세요.", "warn"); return; }
-  closeDateFacilityPicker();
-  const ds = dk(curYear, curMonth, selDay);
-  const res = DATA.filter(r => isActiveOnDay(r, ds) && selected.includes(r.그룹));
-  let body = printHead(`${ds} 예약 상세 (${selected.join("·")})`, curYear, curMonth);
-  body += `<table><thead><tr><th>시설</th><th>부서</th><th>신청자</th><th>사용자</th><th style="text-align:center">기간</th><th style="text-align:center">일반방</th><th style="text-align:center">VIP</th></tr></thead><tbody>`;
-  res.forEach(r => {
-    body += `<tr><td><strong>${escHtml(r.그룹)}</strong></td><td>${escHtml(r.부서)}</td><td>${escHtml(r.신청자)}</td><td>${escHtml(r.사용자)}</td><td style="text-align:center">${r.시작}~${r.종료} (${getStayLabel(r)})</td><td style="text-align:center">${r.방수}</td><td style="text-align:center">${r.vip==="사용"?"⭐":""}</td></tr>`;
-  });
-  body += `</tbody></table></body></html>`;
-  openPrintWin(body);
-}
-
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { closeModalBtn(); closePrintDialog(); closeDateFacilityPicker(); }
+  if (e.key === "Escape") { closeModalBtn(); closePrintDialog(); }
 });
 
 /* ══ START ══ */
