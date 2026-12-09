@@ -932,7 +932,7 @@ body {
         <div class="dc-hdr">
           <div>
             <div class="dc-title">🏨 시설별 가동률 및 운영 성과 (평일 · 주말 · VIP 분리)</div>
-            <div class="dc-sub">실사용 객실 = 일반방수 + VIP룸(1실) 기준 · 당일치기는 1일 사용으로 반영 · 주말은 토/일 기준</div>
+            <div class="dc-sub">일반 객실(솔샘 13실)과 VIP룸(솔샘 1실)은 상호 독립 집계 · 당일치기(0박) 및 0방 이용은 객실 가동에서 제외 · 주말은 토/일 기준</div>
           </div>
         </div>
         <div class="tbl-wrap">
@@ -1051,11 +1051,11 @@ const COL_MAP = {
   "사용자":"사용자", "사용지역":"지역", "사용방갯수":"방수", "(구)VIP룸":"vip", "사용목적":"목적", "호실":"호실"
 };
 
-/* 시설별 객실 정원 정의 (일반 + VIP 합산 총 객실 수) */
+/* 시설별 객실 정원 정의 (일반 객실과 VIP룸은 서로 영향을 주지 않고 완전 독립 운영) */
 const ROOM_CAPACITY = {
-  "솔샘연수원": { total: 13, vip: 1 }, /* 일반 12실 + VIP 1실 */
-  "평창연수원": { total: 3,  vip: 0 },
-  "한솔연수원": { total: 1,  vip: 0 }
+  "솔샘연수원": { regular: 13, vip: 1 }, /* 일반 객실 13실, VIP룸 1실 (별도 운영) */
+  "평창연수원": { regular: 3,  vip: 0 },
+  "한솔연수원": { regular: 1,  vip: 0 }
 };
 
 const LOCATION_GROUPS = {
@@ -1111,17 +1111,26 @@ function escHtml(s) {
     .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 }
 
-/* [1단계 핵심] 실사용 객실 수 통일: 일반방수 + VIP룸 사용 시 1실 추가 */
-function getEffectiveRooms(r) {
-  const base = Number(r.방수) || 0;
-  const vipAdd = (r.vip === "사용") ? 1 : 0;
-  return base + vipAdd;
+/* 객실 표시 텍스트 (일반 방수와 VIP룸을 분리 표기, 0방 정상 허용) */
+function formatRoomText(r) {
+  const parts = [];
+  if (r.호실) parts.push(r.호실);
+  if (r.방수 > 0) parts.push(`일반 ${r.방수}실`);
+  if (r.vip === "사용") parts.push("VIP 1실");
+  if (!parts.length) return "객실 미사용(0실)";
+  return parts.join(" · ");
 }
 
-/* [1단계 핵심] 당일치기(시작===종료) 포함 날짜 활성 여부 판별 */
+/* 달력/일정 표시용 활성 여부 (당일치기 포함) */
 function isActiveOnDay(r, ds) {
   if (!r.시작 || !r.종료) return false;
   if (r.시작 === r.종료) return ds === r.시작;
+  return ds >= r.시작 && ds < r.종료;
+}
+
+/* 숙박(오버나잇) 객실 점유 여부 (당일치기·대외활동 등 0박은 객실/박수 미차감) */
+function isOvernightOnDay(r, ds) {
+  if (!r.시작 || !r.종료 || r.시작 >= r.종료) return false;
   return ds >= r.시작 && ds < r.종료;
 }
 
@@ -1136,8 +1145,7 @@ function getStayNights(r) {
 }
 function getOccupiedDays(r) {
   const ni = diffDays(r.시작, r.종료);
-  if (ni < 0) return 0;
-  return ni === 0 ? 1 : ni;
+  return ni > 0 ? ni : 0;
 }
 
 function getGroup(지역) {
@@ -1177,7 +1185,7 @@ function isRowInPeriod(r, startStr, endStr) {
   return r.시작 <= endStr && effEnd > startStr;
 }
 
-/* [1~2단계 핵심] 시설별 정밀 가동률 계산 (전체 / 평일 / 주말 / VIP 분리) */
+/* 시설별 정밀 가동률 계산 (일반 객실과 VIP룸 완전 독립 집계 · 0방/당일치기 미차감) */
 function calcOccupancyDetail(grp, rows, year, month) {
   const cap = ROOM_CAPACITY[grp];
   const isYearly = (month === -1);
@@ -1187,7 +1195,7 @@ function calcOccupancyDetail(grp, rows, year, month) {
 
   const facRows = rows.filter(r => r.그룹 === grp && isRowInPeriod(r, startStr, endStr));
   let totalDays = 0, wkdayDays = 0, wkndDays = 0;
-  let usedAll = 0, usedWkday = 0, usedWknd = 0, usedVip = 0;
+  let usedRegularAll = 0, usedRegularWkday = 0, usedRegularWknd = 0, usedVip = 0;
 
   let cur = new Date(startStr + "T00:00:00");
   const endD = new Date(endStr + "T00:00:00");
@@ -1199,32 +1207,34 @@ function calcOccupancyDetail(grp, rows, year, month) {
     totalDays++;
     if (isWknd) wkndDays++; else wkdayDays++;
 
-    let dayRooms = 0, dayVip = 0;
+    let dayRegular = 0, dayVip = 0;
     for (let i = 0; i < facRows.length; i++) {
-      if (isActiveOnDay(facRows[i], ds)) {
-        dayRooms += getEffectiveRooms(facRows[i]);
+      /* 숙박 예약(1박 이상)만 객실 가동률에 반영 — 당일치기(0박) 및 0방 예약은 영향 없음 */
+      if (isOvernightOnDay(facRows[i], ds)) {
+        dayRegular += (facRows[i].방수 || 0);
         if (facRows[i].vip === "사용") dayVip += 1;
       }
     }
-    usedAll += dayRooms;
-    if (isWknd) usedWknd += dayRooms; else usedWkday += dayRooms;
+    usedRegularAll += dayRegular;
+    if (isWknd) usedRegularWknd += dayRegular; else usedRegularWkday += dayRegular;
     usedVip += dayVip;
     cur.setDate(cur.getDate() + 1);
   }
 
   if (!cap) {
     return {
-      cap: null, roomNights: usedAll,
+      cap: null, roomNights: usedRegularAll, vipNights: usedVip,
       occAll: null, occWkday: null, occWknd: null, occVip: null
     };
   }
   return {
     cap,
-    roomNights: usedAll,
-    occAll:   totalDays ? Math.round((usedAll   / (cap.total * totalDays)) * 100) : 0,
-    occWkday: wkdayDays ? Math.round((usedWkday / (cap.total * wkdayDays)) * 100) : 0,
-    occWknd:  wkndDays  ? Math.round((usedWknd  / (cap.total * wkndDays))  * 100) : 0,
-    occVip:   (cap.vip > 0 && totalDays) ? Math.round((usedVip / (cap.vip * totalDays)) * 100) : null
+    roomNights: usedRegularAll,
+    vipNights: usedVip,
+    occAll:   (cap.regular > 0 && totalDays) ? Math.round((usedRegularAll   / (cap.regular * totalDays)) * 100) : 0,
+    occWkday: (cap.regular > 0 && wkdayDays) ? Math.round((usedRegularWkday / (cap.regular * wkdayDays)) * 100) : 0,
+    occWknd:  (cap.regular > 0 && wkndDays)  ? Math.round((usedRegularWknd  / (cap.regular * wkndDays))  * 100) : 0,
+    occVip:   (cap.vip > 0 && totalDays)     ? Math.round((usedVip          / (cap.vip * totalDays))     * 100) : null
   };
 }
 
@@ -1299,15 +1309,14 @@ function loadDemoData() {
   const y = new Date().getFullYear();
   const m = p(new Date().getMonth() + 1);
   const demo = [
-    { "부서":"인사팀", "신청자":"김민수 과장", "사용일자(시작)":`${y}-${m}-03`, "사용일자(종료)":`${y}-${m}-05`, "사용자":"김민수 과장", "사용지역":"솔샘연수원", "사용방갯수":"4", "(구)VIP룸":"사용", "사용목적":"팀 워크숍", "호실":"" },
-    { "부서":"재무팀", "신청자":"이서연 차장", "사용일자(시작)":`${y}-${m}-04`, "사용일자(종료)":`${y}-${m}-05`, "사용자":"이서연 차장", "사용지역":"솔샘연수원", "사용방갯수":"10", "(구)VIP룸":"사용", "사용목적":"부서 세미나 (오버부킹/VIP중복 테스트)", "호실":"" },
+    { "부서":"인사팀", "신청자":"김민수 과장", "사용일자(시작)":`${y}-${m}-03`, "사용일자(종료)":`${y}-${m}-05`, "사용자":"김민수 과장", "사용지역":"솔샘연수원", "사용방갯수":"5", "(구)VIP룸":"사용", "사용목적":"팀 워크숍", "호실":"" },
+    { "부서":"재무팀", "신청자":"이서연 차장", "사용일자(시작)":`${y}-${m}-04`, "사용일자(종료)":`${y}-${m}-05`, "사용자":"이서연 차장", "사용지역":"솔샘연수원", "사용방갯수":"9", "(구)VIP룸":"사용", "사용목적":"부서 세미나 (일반 14/13 초과 및 VIP 중복 테스트)", "호실":"" },
     { "부서":"개발팀", "신청자":"박지훈 대리", "사용일자(시작)":`${y}-${m}-07`, "사용일자(종료)":`${y}-${m}-09`, "사용자":"박지훈 대리", "사용지역":"평창연수원", "사용방갯수":"1", "(구)VIP룸":"미사용", "사용목적":"가족 휴양", "호실":"101호" },
-    { "부서":"영업1팀", "신청자":"최유진 부장", "사용일자(시작)":`${y}-${m}-10`, "사용일자(종료)":`${y}-${m}-10`, "사용자":"최유진 부장", "사용지역":"솔샘연수원", "사용방갯수":"2", "(구)VIP룸":"미사용", "사용목적":"당일치기 회의", "호실":"" },
-    { "부서":"임원실", "신청자":"정우성 이사", "사용일자(시작)":`${y}-${m}-14`, "사용일자(종료)":`${y}-${m}-16`, "사용자":"정우성 이사", "사용지역":"한솔연수원(무이리)", "사용방갯수":"1", "(구)VIP룸":"미사용", "사용목적":"임원 휴양", "호실":"" },
+    { "부서":"영업1팀", "신청자":"최유진 부장", "사용일자(시작)":`${y}-${m}-10`, "사용일자(종료)":`${y}-${m}-10`, "사용자":"최유진 부장", "사용지역":"솔샘연수원", "사용방갯수":"0", "(구)VIP룸":"미사용", "사용목적":"당일 대외활동 (정상 0방·0박)", "호실":"" },
+    { "부서":"임원실", "신청자":"회장님", "사용일자(시작)":`${y}-${m}-14`, "사용일자(종료)":`${y}-${m}-16`, "사용자":"회장님", "사용지역":"한솔연수원(무이리)", "사용방갯수":"0", "(구)VIP룸":"미사용", "사용목적":"임원 이용 (정상 0방)", "호실":"" },
     { "부서":"총무팀", "신청자":"한지민 과장", "사용일자(시작)":`${y}-${m}-18`, "사용일자(종료)":`${y}-${m}-20`, "사용자":"한지민(어머니)", "사용지역":"평창연수원", "사용방갯수":"1", "(구)VIP룸":"미사용", "사용목적":"가족 이용", "호실":"102호" },
     { "부서":"총무팀", "신청자":"한지민 과장", "사용일자(시작)":`${y}-${m}-18`, "사용일자(종료)":`${y}-${m}-20`, "사용자":"한지민(어머니)", "사용지역":"평창연수원", "사용방갯수":"1", "(구)VIP룸":"미사용", "사용목적":"중복 등록 테스트", "호실":"102호" },
-    { "부서":"기획팀", "신청자":"오세훈 사원", "사용일자(시작)":`${y}-${m}-22`, "사용일자(종료)":`${y}-${m}-24`, "사용자":"외부강사(교수)", "사용지역":"소노리조트(단양)", "사용방갯수":"2", "(구)VIP룸":"미사용", "사용목적":"초청 강연", "호실":"" },
-    { "부서":"디자인팀", "신청자":"강다은 주임", "사용일자(시작)":`${y}-${m}-25`, "사용일자(종료)":`${y}-${m}-26`, "사용자":"강다은 주임", "사용지역":"솔샘연수원", "사용방갯수":"0", "(구)VIP룸":"미사용", "사용목적":"객실 0개 누락 테스트", "호실":"" }
+    { "부서":"기획팀", "신청자":"오세훈 사원", "사용일자(시작)":`${y}-${m}-22`, "사용일자(종료)":`${y}-${m}-24`, "사용자":"외부강사(교수)", "사용지역":"소노리조트(단양)", "사용방갯수":"2", "(구)VIP룸":"미사용", "사용목적":"초청 강연", "호실":"" }
   ];
   procData(demo, "데모 데이터 (미리보기)", true);
 }
@@ -1334,7 +1343,6 @@ function procData(rawRows, sourceLabel = "구글 시트", skipCache = false) {
       return;
     }
     r.그룹 = getGroup(r.지역);
-    r.실사용방 = getEffectiveRooms(r);
     r.이용유형 = classifyUserType(r);
     DATA.push(r);
   });
@@ -1379,12 +1387,13 @@ function showErr() {
 }
 
 /* ══════════════════════════════════════════════
-   5. DATA AUDIT ENGINE (2단계 자동 검증)
+   5. DATA AUDIT ENGINE (운영 규칙 반영 자동 검증)
 ══════════════════════════════════════════════ */
 function runDataAudit() {
   AUDIT_ISSUES = [];
 
-  /* 1) 행 단위 오류 (날짜 역전, 0방 누락, 당일치기 안내) & 중복 등록 의심 */
+  /* 1) 행 단위 오류 (날짜 역전) & 중복 등록 의심
+        ※ 방수 0개(회장님·대외활동·한솔 등) 및 당일치기는 정상 케이스이므로 오류로 잡지 않음 */
   const dupMap = {};
   DATA.forEach(r => {
     if (r.종료 < r.시작) {
@@ -1393,24 +1402,6 @@ function runDataAudit() {
         title: `날짜 역전 오류 (Sheet #${r.rowNum})`,
         desc: `${r.부서} ${r.신청자} — 종료일(${r.종료})이 시작일(${r.시작})보다 빠릅니다.`,
         meta: `${r.그룹} · ${r.지역}`,
-        date: r.시작, row: r
-      });
-    }
-    if (r.방수 === 0 && r.vip !== "사용") {
-      AUDIT_ISSUES.push({
-        cat: "error", sev: "warn",
-        title: `객실 수 '0' 입력 의심 (Sheet #${r.rowNum})`,
-        desc: `${r.부서} ${r.신청자} (${r.사용자}) — 일반 방수가 0개이며 VIP룸도 미사용 상태입니다.`,
-        meta: `${r.그룹} · ${r.시작} ~ ${r.종료}`,
-        date: r.시작, row: r
-      });
-    }
-    if (r.시작 === r.종료) {
-      AUDIT_ISSUES.push({
-        cat: "sameday", sev: "info",
-        title: `당일치기 예약 확인 (Sheet #${r.rowNum})`,
-        desc: `${r.부서} ${r.신청자} — 시작일과 종료일이 동일(${r.시작})합니다. 달력에 정상 반영되었습니다.`,
-        meta: `${r.그룹} · 실사용 ${r.실사용방}실`,
         date: r.시작, row: r
       });
     }
@@ -1434,46 +1425,51 @@ function runDataAudit() {
     }
   });
 
-  /* 2) 날짜별 오버부킹 & VIP 중복 배정 탐지 */
-  const dayFacUsage = {}; /* key: "YYYY-MM-DD|그룹" -> { rooms, vipCnt, rows } */
+  /* 2) 날짜별 일반 객실 오버부킹 & VIP룸 중복 배정 탐지 (서로 독립 카운트)
+        ※ 숙박(1박 이상) 예약만 카운트하며, 당일치기(0박) 및 0방 이용은 객실 카운트에 영향 없음 */
+  const dayFacUsage = {}; /* key: "YYYY-MM-DD|그룹" -> { regularRooms, vipCnt, regularRows, vipRows } */
   DATA.forEach(r => {
     const cap = ROOM_CAPACITY[r.그룹];
-    if (!cap || r.종료 < r.시작) return;
-    const effEnd = r.시작 === r.종료 ? addDay(r.시작, 1) : r.종료;
+    if (!cap || r.종료 <= r.시작) return; /* 당일치기(시작===종료) 및 날짜 오류 제외 */
     let cur = new Date(r.시작 + "T00:00:00");
-    const endD = new Date(effEnd + "T00:00:00");
+    const endD = new Date(r.종료 + "T00:00:00");
     let guard = 0;
     while (cur < endD && guard++ < 90) {
       const ds = `${cur.getFullYear()}-${p(cur.getMonth()+1)}-${p(cur.getDate())}`;
       const k = `${ds}|${r.그룹}`;
-      if (!dayFacUsage[k]) dayFacUsage[k] = { ds, grp: r.그룹, rooms: 0, vipCnt: 0, rows: [] };
-      dayFacUsage[k].rooms += r.실사용방;
-      if (r.vip === "사용") dayFacUsage[k].vipCnt += 1;
-      dayFacUsage[k].rows.push(r);
+      if (!dayFacUsage[k]) dayFacUsage[k] = { ds, grp: r.그룹, regularRooms: 0, vipCnt: 0, regularRows: [], vipRows: [] };
+      if (r.방수 > 0) {
+        dayFacUsage[k].regularRooms += r.방수;
+        dayFacUsage[k].regularRows.push(r);
+      }
+      if (r.vip === "사용") {
+        dayFacUsage[k].vipCnt += 1;
+        dayFacUsage[k].vipRows.push(r);
+      }
       cur.setDate(cur.getDate() + 1);
     }
   });
 
   Object.values(dayFacUsage).forEach(u => {
     const cap = ROOM_CAPACITY[u.grp];
-    if (u.rooms > cap.total) {
-      const who = u.rows.map(x => `${x.부서}(#${x.rowNum}, ${x.실사용방}실)`).join(", ");
+    if (u.regularRooms > cap.regular) {
+      const who = u.regularRows.map(x => `${x.부서}(#${x.rowNum}, ${x.방수}실)`).join(", ");
       AUDIT_ISSUES.push({
         cat: "overbook", sev: "err",
-        title: `🚨 객실 초과(오버부킹) — ${u.ds} · ${u.grp}`,
-        desc: `정원 ${cap.total}실 중 총 ${u.rooms}실 배정 (+${u.rooms - cap.total}실 초과)`,
+        title: `🚨 일반 객실 초과(오버부킹) — ${u.ds} · ${u.grp}`,
+        desc: `일반 객실 정원 ${cap.regular}실 중 총 ${u.regularRooms}실 배정 (+${u.regularRooms - cap.regular}실 초과 · VIP룸 별도)`,
         meta: `관련 예약: ${who}`,
-        date: u.ds, row: u.rows[0]
+        date: u.ds, row: u.regularRows[0]
       });
     }
     if (cap.vip > 0 && u.vipCnt > cap.vip) {
-      const who = u.rows.filter(x => x.vip === "사용").map(x => `${x.부서} ${x.신청자}(#${x.rowNum})`).join(", ");
+      const who = u.vipRows.map(x => `${x.부서} ${x.신청자}(#${x.rowNum})`).join(", ");
       AUDIT_ISSUES.push({
         cat: "vip", sev: "err",
         title: `⭐ VIP룸 중복 배정 — ${u.ds} · ${u.grp}`,
-        desc: `VIP룸 정원 ${cap.vip}실에 ${u.vipCnt}건이 중복 배정되었습니다.`,
+        desc: `VIP룸 정원 ${cap.vip}실에 ${u.vipCnt}건이 중복 배정되었습니다 (일반 객실과 별도 운영).`,
         meta: `관련 예약: ${who}`,
-        date: u.ds, row: u.rows[0]
+        date: u.ds, row: u.vipRows[0]
       });
     }
   });
@@ -1482,7 +1478,7 @@ function runDataAudit() {
   const sevOrd = { err: 0, warn: 1, info: 2 };
   AUDIT_ISSUES.sort((a, b) => sevOrd[a.sev] - sevOrd[b.sev] || b.date.localeCompare(a.date));
 
-  /* 헤더 배지 갱신 (정보성 제외 실제 오류/경고 건수) */
+  /* 헤더 배지 갱신 */
   const warnCount = AUDIT_ISSUES.filter(x => x.sev !== "info").length;
   const badge = document.getElementById("hdr-audit-badge");
   if (badge) {
@@ -1627,11 +1623,11 @@ function renderStats() {
     if (occInfo.occAll !== null) {
       const occ = occInfo.occAll;
       const fillColor = occ >= 80 ? "#F87171" : occ >= 50 ? "#FCD34D" : loc.light;
-      const roomLabel = occInfo.cap.vip > 0 ? `총 ${occInfo.cap.total}실 (VIP ${occInfo.cap.vip})` : `총 ${occInfo.cap.total}실`;
+      const roomLabel = occInfo.cap.vip > 0 ? `일반 ${occInfo.cap.regular}실 · VIP ${occInfo.cap.vip}실` : `일반 ${occInfo.cap.regular}실`;
       occHtml = `
-        <div class="stat-occ">가동률 <strong style="color:${fillColor}">${occ}%</strong> <span style="opacity:.7">(주말 ${occInfo.occWknd}%)</span></div>
+        <div class="stat-occ">일반 가동률 <strong style="color:${fillColor}">${occ}%</strong> <span style="opacity:.7">(주말 ${occInfo.occWknd}%)</span></div>
         <div class="occ-bar-track"><div class="occ-bar-fill" style="width:${Math.min(occ,100)}%;background:${fillColor}"></div></div>
-        <div class="stat-rooms">${roomLabel} · ${occInfo.roomNights}룸박</div>`;
+        <div class="stat-rooms">${roomLabel}${occInfo.occVip !== null ? ` · VIP ${occInfo.occVip}%` : ""}</div>`;
     }
     h += `<div class="stat-card">
       <div class="stat-label">${escHtml(loc.label)}</div>
@@ -1742,15 +1738,19 @@ function renderCal() {
       const cnt = dayRows.length;
       const nc = isT ? "" : dow === 0 ? "color:#DC2626" : dow === 6 ? "color:#2563EB" : "color:#333";
 
-      /* [1단계 수정] 잔여 객실 배지에도 getEffectiveRooms(VIP 포함) 통일 적용 */
+      /* 잔여 객실 배지: 일반 객실과 VIP룸 독립 카운트 (당일치기·0방 미차감) */
       let badgeHtml = "";
       if (cnt > 0) {
         const cap = filterLoc ? ROOM_CAPACITY[filterLoc] : null;
         if (cap) {
-          const usedRooms = dayRows.reduce((s, r) => s + r.실사용방, 0);
-          const pct = Math.round((usedRooms / cap.total) * 100);
-          const cls = usedRooms > cap.total ? "over" : pct >= 100 ? "full" : pct >= 70 ? "warn" : "ok";
-          badgeHtml = `<span class="room-badge ${cls}">${usedRooms}/${cap.total}실</span>`;
+          const overnightRows = dayRows.filter(r => isOvernightOnDay(r, ds));
+          const usedRegular = overnightRows.reduce((s, r) => s + (r.방수 || 0), 0);
+          const usedVip = overnightRows.filter(r => r.vip === "사용").length;
+          const pct = cap.regular > 0 ? Math.round((usedRegular / cap.regular) * 100) : 0;
+          const isOver = usedRegular > cap.regular || (cap.vip > 0 && usedVip > cap.vip);
+          const cls = isOver ? "over" : pct >= 100 ? "full" : pct >= 70 ? "warn" : "ok";
+          const vipTxt = (cap.vip > 0 && usedVip > 0) ? (usedVip > cap.vip ? ` ⭐${usedVip}` : " ⭐") : "";
+          badgeHtml = `<span class="room-badge ${cls}">${usedRegular}/${cap.regular}${vipTxt}</span>`;
         } else {
           badgeHtml = `<span class="cnt-badge">${cnt}</span>`;
         }
@@ -1822,8 +1822,10 @@ function renderDet(dateStr) {
   Object.entries(LOCS).forEach(([grp, loc]) => {
     const fRows = res.filter(r => r.그룹 === grp);
     if (!fRows.length) return;
-    const sumRooms = fRows.reduce((s, r) => s + r.실사용방, 0);
-    badges += `<span class="badge" style="background:${loc.color}77;color:#fff">${escHtml(loc.label)} ${fRows.length}건(${sumRooms}실)</span>`;
+    const sumRegular = fRows.reduce((s, r) => s + (r.방수 || 0), 0);
+    const vipCnt = fRows.filter(r => r.vip === "사용").length;
+    const roomSummary = `${sumRegular}실${vipCnt ? `+VIP${vipCnt}` : ""}`;
+    badges += `<span class="badge" style="background:${loc.color}77;color:#fff">${escHtml(loc.label)} ${fRows.length}건(${roomSummary})</span>`;
   });
 
   let body;
@@ -1848,7 +1850,7 @@ function renderDet(dateStr) {
           </div>
           <div class="rmeta">
             <div><span class="ml">신청자 </span><span class="mv">${escHtml(r.신청자)}</span></div>
-            <div><span class="ml">객실 </span><span class="mv">${r.호실 ? escHtml(r.호실) + " " : ""}일반${r.방수}${r.vip==="사용"?"+VIP1":""} (총${r.실사용방})</span></div>
+            <div><span class="ml">객실 </span><span class="mv">${escHtml(formatRoomText(r))}</span></div>
             <div style="grid-column:span 2"><span class="ml">사용자 </span><span class="mv">${escHtml(r.사용자)}</span> <span class="row-tag">${r.이용유형}</span></div>
             <div class="rdate">
               📆 <strong style="color:${loc.color}">${r.시작} ~ ${r.종료}</strong>
@@ -1872,14 +1874,14 @@ function renderLgd() {
   let h = `<div class="lgd-title">시설 및 정원 안내</div>`;
   Object.entries(LOCS).forEach(([grp, loc]) => {
     const cap = ROOM_CAPACITY[grp];
-    const capTxt = cap ? `정원 ${cap.total}실${cap.vip ? ` (VIP ${cap.vip})` : ""}` : "외부 제휴";
+    const capTxt = cap ? `일반 ${cap.regular}실${cap.vip ? ` · VIP ${cap.vip}실` : ""}` : "외부 제휴";
     h += `<div class="lgd-row">
       <div class="lgd-dot" style="background:${loc.color}"></div>
       <span class="lgd-name">${escHtml(loc.label)}</span>
       <span class="lgd-cap">${capTxt}</span>
     </div>`;
   });
-  h += `<div class="lgd-note">⭐ 금색 테두리 = VIP룸 포함 · 점선 테두리 = 당일치기 예약</div>`;
+  h += `<div class="lgd-note">⭐ 금색 테두리 = VIP룸(별도 운영) · 점선 = 당일치기(0박)</div>`;
   document.getElementById("lgd-card").innerHTML = h;
 
   const sel = document.getElementById("loc-select");
@@ -1970,13 +1972,13 @@ function renderUserResult() {
   }
 
   const totalNights = rows.reduce((s, r) => s + getStayNights(r), 0);
-  const totalRooms  = rows.reduce((s, r) => s + r.실사용방, 0);
+  const totalRooms  = rows.reduce((s, r) => s + (r.방수 || 0), 0);
   const byGrp = {};
   rows.forEach(r => {
     if (!byGrp[r.그룹]) byGrp[r.그룹] = { cnt: 0, nights: 0, rooms: 0 };
     byGrp[r.그룹].cnt++;
     byGrp[r.그룹].nights += getStayNights(r);
-    byGrp[r.그룹].rooms  += r.실사용방;
+    byGrp[r.그룹].rooms  += (r.방수 || 0);
   });
 
   const locRows = Object.entries(byGrp).map(([grp, s]) => {
@@ -1998,7 +2000,7 @@ function renderUserResult() {
       <div style="width:8px;height:8px;border-radius:50%;background:${loc.color};flex-shrink:0"></div>
       <div style="flex:1;font-size:11px">
         <strong>${escHtml(loc.label)}</strong> <span style="color:#888">(${escHtml(r.사용자)})</span><br>
-        <span style="color:#777;font-size:10px">${r.시작} ~ ${r.종료} · ${getStayLabel(r)} · ${r.실사용방}실 · #${r.rowNum}</span>
+        <span style="color:#777;font-size:10px">${r.시작} ~ ${r.종료} · ${getStayLabel(r)} · ${escHtml(formatRoomText(r))} · #${r.rowNum}</span>
       </div>
       ${r.vip==="사용"?'<span class="tag-pill" style="background:#FEF3C7;color:#B45309">VIP</span>':""}
     </div>`;
@@ -2013,7 +2015,7 @@ function renderUserResult() {
     <div class="sum-row">
       <div class="sum-cell"><div class="sum-val">${rows.length}<span class="sum-unit">건</span></div><div class="sum-lbl">총 예약</div></div>
       <div class="sum-cell"><div class="sum-val">${totalNights}<span class="sum-unit">박</span></div><div class="sum-lbl">누적 숙박</div></div>
-      <div class="sum-cell"><div class="sum-val">${totalRooms}<span class="sum-unit">실</span></div><div class="sum-lbl">누적 실사용방</div></div>
+      <div class="sum-cell"><div class="sum-val">${totalRooms}<span class="sum-unit">실</span></div><div class="sum-lbl">일반 객실 합계</div></div>
     </div>
     <div class="loc-rows">${locRows}</div>
     <div style="padding:6px 12px 4px;font-size:10px;font-weight:800;color:#888">최근 이용 내역</div>
@@ -2043,7 +2045,7 @@ function renderLocResult() {
   if (!rows.length) { box.innerHTML = `<div class="result-empty">해당 기간에 예약 내역이 없습니다</div>`; return; }
 
   const totalNights = rows.reduce((s, r) => s + getStayNights(r), 0);
-  const totalRooms  = rows.reduce((s, r) => s + r.실사용방, 0);
+  const totalRooms  = rows.reduce((s, r) => s + (r.방수 || 0), 0);
   const vipCnt      = rows.filter(r => r.vip === "사용").length;
 
   const byApp = {};
@@ -2052,7 +2054,7 @@ function renderLocResult() {
     if (!byApp[k]) byApp[k] = { cnt: 0, nights: 0, rooms: 0, dept: r.부서 };
     byApp[k].cnt++;
     byApp[k].nights += getStayNights(r);
-    byApp[k].rooms  += r.실사용방;
+    byApp[k].rooms  += (r.방수 || 0);
   });
 
   const appRows = Object.entries(byApp).sort((a, b) => b[1].cnt - a[1].cnt || b[1].nights - a[1].nights).slice(0, 15).map(([name, s]) => `
@@ -2076,7 +2078,7 @@ function renderLocResult() {
     <div class="sum-row">
       <div class="sum-cell"><div class="sum-val">${rows.length}<span class="sum-unit">건</span></div><div class="sum-lbl">총 예약</div></div>
       <div class="sum-cell"><div class="sum-val">${totalNights}<span class="sum-unit">박</span></div><div class="sum-lbl">누적 숙박</div></div>
-      <div class="sum-cell"><div class="sum-val">${totalRooms}<span class="sum-unit">실</span></div><div class="sum-lbl">실사용 객실</div></div>
+      <div class="sum-cell"><div class="sum-val">${totalRooms}<span class="sum-unit">실</span></div><div class="sum-lbl">일반 객실 합계</div></div>
     </div>
     ${vipCnt ? `<div style="padding:6px 12px;font-size:11px;color:#B45309;font-weight:700;background:#FFFBEB;border-top:1px solid #FDE68A">⭐ VIP룸 이용 ${vipCnt}건 포함</div>` : ""}
     <div style="padding:8px 12px 4px;font-size:10px;font-weight:800;color:#888">상위 신청자 현황 (TOP 15)</div>
@@ -2103,15 +2105,16 @@ function renderDashboard() {
   const { year, month, fac, rows } = getDashFilteredRows();
   const periodLabel = month === -1 ? `${year}년 전체` : `${year}년 ${MONTHS[month]}`;
 
-  /* 1) 시설별 통계 집계 */
+  /* 1) 시설별 통계 집계 (일반 객실과 VIP룸 독립 집계) */
   const facKeys = fac ? [fac] : Object.keys(LOCS);
   const facStats = facKeys.map(grp => {
     const fRows = rows.filter(r => r.그룹 === grp);
     const occ   = calcOccupancyDetail(grp, DATA, year, month);
     const totalNights = fRows.reduce((s, r) => s + getStayNights(r), 0);
-    const totalRooms  = fRows.reduce((s, r) => s + r.실사용방, 0);
+    const totalRooms  = fRows.reduce((s, r) => s + (r.방수 || 0), 0);
     const vipCnt      = fRows.filter(r => r.vip === "사용").length;
-    const alos        = fRows.length ? (fRows.reduce((s, r) => s + getOccupiedDays(r), 0) / fRows.length).toFixed(1) : "0.0";
+    const stayRows    = fRows.filter(r => getStayNights(r) > 0);
+    const alos        = stayRows.length ? (totalNights / stayRows.length).toFixed(1) : "0.0";
     return { grp, loc: getLoc(grp), cnt: fRows.length, totalNights, totalRooms, vipCnt, alos, ...occ };
   });
 
@@ -2123,28 +2126,29 @@ function renderDashboard() {
   const avgWknd  = capFacs.length ? Math.round(capFacs.reduce((s, f) => s + f.occWknd, 0) / capFacs.length) : 0;
   const avgWkday = capFacs.length ? Math.round(capFacs.reduce((s, f) => s + f.occWkday, 0) / capFacs.length) : 0;
   const solsam   = facStats.find(f => f.grp === "솔샘연수원");
-  const totalAlos = totalCnt ? (rows.reduce((s, r) => s + getOccupiedDays(r), 0) / totalCnt).toFixed(1) : "0.0";
+  const overnightAll = rows.filter(r => getStayNights(r) > 0);
+  const totalAlos = overnightAll.length ? (overnightAll.reduce((s, r) => s + getStayNights(r), 0) / overnightAll.length).toFixed(1) : "0.0";
 
   document.getElementById("dash-kpis").innerHTML = `
     <div class="kpi-card" style="border-top-color:#1A1714">
       <div class="kpi-lbl">${periodLabel} 총 예약</div>
       <div class="kpi-val">${totalCnt}<span style="font-size:13px;font-weight:600;margin-left:3px">건</span></div>
-      <div class="kpi-sub">평균 숙박일수(ALOS) <strong>${totalAlos}일</strong></div>
+      <div class="kpi-sub">숙박 평균(ALOS) <strong>${totalAlos}박</strong></div>
     </div>
     <div class="kpi-card" style="border-top-color:#1D6FA4">
-      <div class="kpi-lbl">총 객실 가동 (Room-Nights)</div>
+      <div class="kpi-lbl">일반 객실 가동 (Room-Nights)</div>
       <div class="kpi-val" style="color:#1D6FA4">${totalRN.toLocaleString()}<span style="font-size:13px;font-weight:600;margin-left:3px">실박</span></div>
-      <div class="kpi-sub">일반 객실 + VIP룸 합산 기준</div>
+      <div class="kpi-sub">일반 객실 기준 (VIP룸 별도 집계)</div>
     </div>
     <div class="kpi-card" style="border-top-color:#16A34A">
-      <div class="kpi-lbl">직영 시설 평균 가동률</div>
+      <div class="kpi-lbl">직영 시설 일반 평균 가동률</div>
       <div class="kpi-val" style="color:#16A34A">${avgOcc}%</div>
       <div class="kpi-sub">평일 <strong>${avgWkday}%</strong> · 주말 <strong>${avgWknd}%</strong></div>
     </div>
     <div class="kpi-card" style="border-top-color:#D97706">
       <div class="kpi-lbl">솔샘 VIP룸 전용 가동률</div>
       <div class="kpi-val" style="color:#D97706">${solsam && solsam.occVip !== null ? solsam.occVip + "%" : "—"}</div>
-      <div class="kpi-sub">VIP 포함 예약 ${rows.filter(r=>r.vip==="사용").length}건</div>
+      <div class="kpi-sub">VIP 포함 예약 ${rows.filter(r=>r.vip==="사용").length}건 (1실 독립)</div>
     </div>
     <div class="kpi-card" style="border-top-color:${AUDIT_ISSUES.filter(x=>x.sev!=='info').length?'#DC2626':'#16A34A'}">
       <div class="kpi-lbl">데이터 검증 이상 건수</div>
@@ -2181,7 +2185,7 @@ function renderDashboard() {
       ${facStats.map(f => `
         <tr>
           <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${f.loc.color};margin-right:6px"></span><strong>${escHtml(f.loc.label)}</strong></td>
-          <td class="ctr">${f.cap ? `${f.cap.total}실${f.cap.vip?` (VIP ${f.cap.vip})`:""}` : '<span style="color:#999">외부제휴</span>'}</td>
+          <td class="ctr">${f.cap ? `일반 ${f.cap.regular}실${f.cap.vip?` / VIP ${f.cap.vip}실`:""}` : '<span style="color:#999">외부제휴</span>'}</td>
           <td class="num"><strong>${f.cnt}</strong>건</td>
           <td class="num">${f.totalNights}박</td>
           <td class="num">${f.roomNights}실박</td>
@@ -2189,7 +2193,7 @@ function renderDashboard() {
           <td class="ctr">${occBadge(f.occWkday)}</td>
           <td class="ctr">${occBadge(f.occWknd)}</td>
           <td class="ctr">${occBadge(f.occVip)}</td>
-          <td class="num">${f.alos}일</td>
+          <td class="num">${f.alos}박</td>
         </tr>`).join("")}
     </tbody>`;
 
@@ -2201,7 +2205,7 @@ function renderDashboard() {
     if (!appMap[k]) appMap[k] = { name: k, dept: r.부서, cnt: 0, nights: 0, rooms: 0, vip: 0, facs: {} };
     appMap[k].cnt++;
     appMap[k].nights += getStayNights(r);
-    appMap[k].rooms  += r.실사용방;
+    appMap[k].rooms  += (r.방수 || 0);
     if (r.vip === "사용") appMap[k].vip++;
     appMap[k].facs[r.그룹] = (appMap[k].facs[r.그룹] || 0) + 1;
   });
@@ -2312,9 +2316,9 @@ function renderAuditView() {
 
   const cards = [
     { key: "all",       lbl: "전체 검증 항목", val: AUDIT_ISSUES.length, col: "#1A1714" },
-    { key: "overbook",  lbl: "🚨 객실 오버부킹", val: cOver, col: cOver ? "#DC2626" : "#16A34A" },
+    { key: "overbook",  lbl: "🚨 일반 객실 초과", val: cOver, col: cOver ? "#DC2626" : "#16A34A" },
     { key: "vip",       lbl: "⭐ VIP룸 중복",    val: cVip,  col: cVip  ? "#DC2626" : "#16A34A" },
-    { key: "error",     lbl: "⚠️ 날짜·0방 오류", val: cErr,  col: cErr  ? "#D97706" : "#16A34A" },
+    { key: "error",     lbl: "⚠️ 날짜 역전 오류", val: cErr,  col: cErr  ? "#DC2626" : "#16A34A" },
     { key: "duplicate", lbl: "📋 중복 등록 의심", val: cDup,  col: cDup  ? "#D97706" : "#16A34A" }
   ];
 
@@ -2380,7 +2384,7 @@ function renderRawTable() {
         <th>사용자 (유형)</th>
         <th class="ctr">기간</th>
         <th class="ctr">숙박</th>
-        <th class="ctr">실사용방</th>
+        <th class="ctr">일반방</th>
         <th class="ctr">VIP</th>
       </tr>
     </thead>
@@ -2395,7 +2399,7 @@ function renderRawTable() {
           <td>${escHtml(r.사용자)} <span style="font-size:10px;color:#888">(${r.이용유형})</span></td>
           <td class="ctr" style="white-space:nowrap">${r.시작} ~ ${r.종료}</td>
           <td class="ctr">${getStayLabel(r)}</td>
-          <td class="ctr"><strong>${r.실사용방}</strong>실</td>
+          <td class="ctr"><strong>${r.방수}</strong>실</td>
           <td class="ctr">${r.vip==="사용"?"⭐":"—"}</td>
         </tr>`;
       }).join("")}
@@ -2419,21 +2423,21 @@ function downloadCSV(filename, headers, rows) {
 
 function exportRawCSV(fromSearch = false) {
   const rows = fromSearch ? getFilteredRawRows() : getDashFilteredRows().rows;
-  const headers = ["Sheet행번호","시설그룹","원본시설명","부서","신청자","사용자","이용유형","시작일","종료일","숙박","일반방수","VIP룸","실사용객실","호실","사용목적"];
-  const body = rows.map(r => [r.rowNum, r.그룹, r.지역, r.부서, r.신청자, r.사용자, r.이용유형, r.시작, r.종료, getStayLabel(r), r.방수, r.vip, r.실사용방, r.호실, r.목적]);
+  const headers = ["Sheet행번호","시설그룹","원본시설명","부서","신청자","사용자","이용유형","시작일","종료일","숙박","일반방수","VIP룸","호실","사용목적"];
+  const body = rows.map(r => [r.rowNum, r.그룹, r.지역, r.부서, r.신청자, r.사용자, r.이용유형, r.시작, r.종료, getStayLabel(r), r.방수, r.vip, r.호실, r.목적]);
   downloadCSV(`연수원_예약목록_${TODAY}.csv`, headers, body);
 }
 
 function exportStatsCSV() {
   const { year, month, fac, rows } = getDashFilteredRows();
   const facKeys = fac ? [fac] : Object.keys(LOCS);
-  const headers = ["기간","시설명","보유객실","예약건수","누적박수","총Room-Nights","전체가동률(%)","평일가동률(%)","주말가동률(%)","VIP가동률(%)"];
+  const headers = ["기간","시설명","일반정원","VIP정원","예약건수","누적박수","일반Room-Nights","일반전체가동률(%)","평일가동률(%)","주말가동률(%)","VIP가동률(%)"];
   const pLbl = month === -1 ? `${year}년 전체` : `${year}년 ${MONTHS[month]}`;
   const body = facKeys.map(grp => {
     const fRows = rows.filter(r => r.그룹 === grp);
     const occ = calcOccupancyDetail(grp, DATA, year, month);
     return [
-      pLbl, grp, occ.cap ? occ.cap.total : "외부제휴", fRows.length,
+      pLbl, grp, occ.cap ? occ.cap.regular : "외부제휴", occ.cap ? occ.cap.vip : "-", fRows.length,
       fRows.reduce((s, r) => s + getStayNights(r), 0), occ.roomNights,
       occ.occAll ?? "-", occ.occWkday ?? "-", occ.occWknd ?? "-", occ.occVip ?? "-"
     ];
@@ -2462,7 +2466,7 @@ function showTT(e, idx) {
     <div class="tt-row"><span class="tt-lbl">신청자</span><span class="tt-val">${escHtml(r.신청자)}</span></div>
     <div class="tt-row"><span class="tt-lbl">사용자</span><span class="tt-val">${escHtml(r.사용자)}${r.vip==="사용"?'<span class="tt-vip">⭐VIP</span>':""}</span></div>
     <div class="tt-row"><span class="tt-lbl">기간</span><span class="tt-val">${r.시작} ~ ${r.종료} (${getStayLabel(r)})</span></div>
-    <div class="tt-row"><span class="tt-lbl">객실</span><span class="tt-val">${r.호실?escHtml(r.호실)+" ":""}총 ${r.실사용방}실 (일반${r.방수}${r.vip==="사용"?"+VIP1":""})</span></div>`;
+    <div class="tt-row"><span class="tt-lbl">객실</span><span class="tt-val">${escHtml(formatRoomText(r))}</span></div>`;
   TT.classList.add("show");
   moveTT(e);
 }
@@ -2488,7 +2492,7 @@ function openModalByIdx(idx, e) {
     <div class="modal-field"><div class="mf-lbl">부서</div><div class="mf-val">${escHtml(r.부서)}</div></div>
     <div class="modal-field"><div class="mf-lbl">신청자 (임직원)</div><div class="mf-val">${escHtml(r.신청자)}</div></div>
     <div class="modal-field"><div class="mf-lbl">실사용자</div><div class="mf-val">${escHtml(r.사용자)} <span class="row-tag">${r.이용유형}</span></div></div>
-    <div class="modal-field"><div class="mf-lbl">실사용 객실</div><div class="mf-val">${r.호실?escHtml(r.호실)+" ":""}총 ${r.실사용방}실 ${r.vip==="사용"?"(⭐VIP 포함)":""}</div></div>
+    <div class="modal-field"><div class="mf-lbl">객실 사용</div><div class="mf-val">${escHtml(formatRoomText(r))}</div></div>
     ${r.목적 ? `<div class="modal-field full"><div class="mf-lbl">사용 목적</div><div class="mf-val">${escHtml(r.목적)}</div></div>` : ""}`;
   document.getElementById("modal-go-btn").onclick = () => {
     closeModalBtn();
@@ -2551,7 +2555,7 @@ function renderMobCards() {
           <div><span class="mob-info-lbl">부서</span>${escHtml(r.부서)}</div>
           <div><span class="mob-info-lbl">신청자</span>${escHtml(r.신청자)}</div>
           <div><span class="mob-info-lbl">사용자</span>${escHtml(r.사용자)}</div>
-          <div><span class="mob-info-lbl">객실</span>총 ${r.실사용방}실 (#${r.rowNum})</div>
+          <div><span class="mob-info-lbl">객실</span>${escHtml(formatRoomText(r))} (#${r.rowNum})</div>
         </div>
         <div class="mob-card-date">
           <strong>${r.시작} ~ ${r.종료}</strong>
@@ -2625,9 +2629,9 @@ function doPrint(type) {
 
   if (type === "monthly") {
     let body = printHead(`${py}년 ${MONTHS[pm]} 전체 예약현황`, py, pm);
-    body += `<table><thead><tr><th>시설</th><th>부서</th><th>신청자</th><th>사용자</th><th style="text-align:center">기간</th><th style="text-align:center">숙박</th><th style="text-align:center">실사용방</th><th style="text-align:center">VIP</th></tr></thead><tbody>`;
+    body += `<table><thead><tr><th>시설</th><th>부서</th><th>신청자</th><th>사용자</th><th style="text-align:center">기간</th><th style="text-align:center">숙박</th><th style="text-align:center">일반방</th><th style="text-align:center">VIP</th></tr></thead><tbody>`;
     monthRows.forEach((r, i) => {
-      body += `<tr style="background:${i%2?'#FAFAF8':'#fff'}"><td><strong>${escHtml(r.그룹)}</strong></td><td>${escHtml(r.부서)}</td><td>${escHtml(r.신청자)}</td><td>${escHtml(r.사용자)}</td><td style="text-align:center">${r.시작}~${r.종료}</td><td style="text-align:center">${getStayLabel(r)}</td><td style="text-align:center">${r.실사용방}</td><td style="text-align:center">${r.vip==="사용"?"⭐":""}</td></tr>`;
+      body += `<tr style="background:${i%2?'#FAFAF8':'#fff'}"><td><strong>${escHtml(r.그룹)}</strong></td><td>${escHtml(r.부서)}</td><td>${escHtml(r.신청자)}</td><td>${escHtml(r.사용자)}</td><td style="text-align:center">${r.시작}~${r.종료}</td><td style="text-align:center">${getStayLabel(r)}</td><td style="text-align:center">${r.방수}</td><td style="text-align:center">${r.vip==="사용"?"⭐":""}</td></tr>`;
     });
     body += `</tbody></table></body></html>`;
     openPrintWin(body);
@@ -2636,16 +2640,15 @@ function doPrint(type) {
     Object.entries(LOCS).forEach(([grp, loc]) => {
       const rows = monthRows.filter(r => r.그룹 === grp);
       if (!rows.length) return;
-      /* [1단계 수정] curYear/curMonth 대신 선택한 py, pm 사용 */
       const occ = calcOccupancyDetail(grp, DATA, py, pm);
       body += `<div style="margin-bottom:14px">
         <div style="background:${loc.color};color:#fff;padding:6px 10px;border-radius:6px 6px 0 0;display:flex;justify-content:space-between;font-size:11px">
           <strong>${escHtml(loc.label)}</strong>
-          <span>${rows.length}건${occ.occAll!==null ? ` · 가동률 ${occ.occAll}% (주말 ${occ.occWknd}%)` : ""}</span>
+          <span>${rows.length}건${occ.occAll!==null ? ` · 일반 가동률 ${occ.occAll}% (주말 ${occ.occWknd}%)${occ.occVip!==null?` · VIP ${occ.occVip}%`:""}` : ""}</span>
         </div>
-        <table><thead><tr style="background:${loc.light};color:#1A1714"><th style="background:${loc.light};color:#1A1714">부서</th><th style="background:${loc.light};color:#1A1714">신청자</th><th style="background:${loc.light};color:#1A1714">사용자</th><th style="background:${loc.light};color:#1A1714;text-align:center">기간</th><th style="background:${loc.light};color:#1A1714;text-align:center">숙박</th><th style="background:${loc.light};color:#1A1714;text-align:center">실사용방</th><th style="background:${loc.light};color:#1A1714;text-align:center">VIP</th></tr></thead><tbody>`;
+        <table><thead><tr style="background:${loc.light};color:#1A1714"><th style="background:${loc.light};color:#1A1714">부서</th><th style="background:${loc.light};color:#1A1714">신청자</th><th style="background:${loc.light};color:#1A1714">사용자</th><th style="background:${loc.light};color:#1A1714;text-align:center">기간</th><th style="background:${loc.light};color:#1A1714;text-align:center">숙박</th><th style="background:${loc.light};color:#1A1714;text-align:center">일반방</th><th style="background:${loc.light};color:#1A1714;text-align:center">VIP</th></tr></thead><tbody>`;
       rows.forEach(r => {
-        body += `<tr><td>${escHtml(r.부서)}</td><td>${escHtml(r.신청자)}</td><td>${escHtml(r.사용자)}</td><td style="text-align:center">${r.시작}~${r.종료}</td><td style="text-align:center">${getStayLabel(r)}</td><td style="text-align:center">${r.실사용방}</td><td style="text-align:center">${r.vip==="사용"?"⭐":""}</td></tr>`;
+        body += `<tr><td>${escHtml(r.부서)}</td><td>${escHtml(r.신청자)}</td><td>${escHtml(r.사용자)}</td><td style="text-align:center">${r.시작}~${r.종료}</td><td style="text-align:center">${getStayLabel(r)}</td><td style="text-align:center">${r.방수}</td><td style="text-align:center">${r.vip==="사용"?"⭐":""}</td></tr>`;
       });
       body += `</tbody></table></div>`;
     });
@@ -2653,11 +2656,11 @@ function doPrint(type) {
     openPrintWin(body);
   } else if (type === "summary") {
     let body = printHead(`${py}년 ${MONTHS[pm]} 예약 통계 요약`, py, pm);
-    body += `<table style="margin-bottom:16px"><thead><tr><th>시설</th><th style="text-align:center">예약건수</th><th style="text-align:center">누적박수</th><th style="text-align:center">Room-Nights</th><th style="text-align:center">전체 가동률</th><th style="text-align:center">평일 가동률</th><th style="text-align:center">주말 가동률</th></tr></thead><tbody>`;
+    body += `<table style="margin-bottom:16px"><thead><tr><th>시설</th><th style="text-align:center">예약건수</th><th style="text-align:center">누적박수</th><th style="text-align:center">일반Room-Nights</th><th style="text-align:center">일반 가동률</th><th style="text-align:center">평일 가동률</th><th style="text-align:center">주말 가동률</th><th style="text-align:center">VIP 가동률</th></tr></thead><tbody>`;
     Object.entries(LOCS).forEach(([grp, loc]) => {
       const rows = monthRows.filter(r => r.그룹 === grp);
       const occ = calcOccupancyDetail(grp, DATA, py, pm);
-      body += `<tr><td><strong>${escHtml(loc.label)}</strong></td><td style="text-align:center">${rows.length}건</td><td style="text-align:center">${rows.reduce((s,r)=>s+getStayNights(r),0)}박</td><td style="text-align:center">${occ.roomNights}실박</td><td style="text-align:center"><strong>${occ.occAll!==null?occ.occAll+"%":"—"}</strong></td><td style="text-align:center">${occ.occWkday!==null?occ.occWkday+"%":"—"}</td><td style="text-align:center">${occ.occWknd!==null?occ.occWknd+"%":"—"}</td></tr>`;
+      body += `<tr><td><strong>${escHtml(loc.label)}</strong></td><td style="text-align:center">${rows.length}건</td><td style="text-align:center">${rows.reduce((s,r)=>s+getStayNights(r),0)}박</td><td style="text-align:center">${occ.roomNights}실박</td><td style="text-align:center"><strong>${occ.occAll!==null?occ.occAll+"%":"—"}</strong></td><td style="text-align:center">${occ.occWkday!==null?occ.occWkday+"%":"—"}</td><td style="text-align:center">${occ.occWknd!==null?occ.occWknd+"%":"—"}</td><td style="text-align:center">${occ.occVip!==null?occ.occVip+"%":"—"}</td></tr>`;
     });
     body += `</tbody></table>`;
     /* [1단계 수정] 선택한 py, pm 기준 일자별 히트맵 생성 */
@@ -2719,9 +2722,9 @@ function dfpDoPrint() {
   const ds = dk(curYear, curMonth, selDay);
   const res = DATA.filter(r => isActiveOnDay(r, ds) && selected.includes(r.그룹));
   let body = printHead(`${ds} 예약 상세 (${selected.join("·")})`, curYear, curMonth);
-  body += `<table><thead><tr><th>시설</th><th>부서</th><th>신청자</th><th>사용자</th><th style="text-align:center">기간</th><th style="text-align:center">실사용방</th><th style="text-align:center">VIP</th></tr></thead><tbody>`;
+  body += `<table><thead><tr><th>시설</th><th>부서</th><th>신청자</th><th>사용자</th><th style="text-align:center">기간</th><th style="text-align:center">일반방</th><th style="text-align:center">VIP</th></tr></thead><tbody>`;
   res.forEach(r => {
-    body += `<tr><td><strong>${escHtml(r.그룹)}</strong></td><td>${escHtml(r.부서)}</td><td>${escHtml(r.신청자)}</td><td>${escHtml(r.사용자)}</td><td style="text-align:center">${r.시작}~${r.종료} (${getStayLabel(r)})</td><td style="text-align:center">${r.실사용방}</td><td style="text-align:center">${r.vip==="사용"?"⭐":""}</td></tr>`;
+    body += `<tr><td><strong>${escHtml(r.그룹)}</strong></td><td>${escHtml(r.부서)}</td><td>${escHtml(r.신청자)}</td><td>${escHtml(r.사용자)}</td><td style="text-align:center">${r.시작}~${r.종료} (${getStayLabel(r)})</td><td style="text-align:center">${r.방수}</td><td style="text-align:center">${r.vip==="사용"?"⭐":""}</td></tr>`;
   });
   body += `</tbody></table></body></html>`;
   openPrintWin(body);
