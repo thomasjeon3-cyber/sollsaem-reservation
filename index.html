@@ -307,8 +307,58 @@ body {
 .ebar.bs.be { border-radius: 4px; }
 .ebar.bs    { border-radius: 4px 0 0 4px; }
 .ebar.be    { border-radius: 0 4px 4px 0; }
-.ebar.vip-bar { box-shadow: 0 0 0 1.5px #B7950B; z-index: 3; }
-.ebar.sameday-bar { border-style: dashed !important; }
+.ebar.vip-bar { background: #1A1714 !important; color: #FCD34D !important; border-left: 3px solid #FCD34D !important; z-index: 3; }
+.ebar.sameday-bar { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.55) 0 4px, transparent 4px 8px) !important; outline: 1px dashed currentColor; outline-offset: -1px; }
+.ebar .fchip { flex-shrink: 0; font-size: 9px; font-weight: 900; color: #fff; border-radius: 3px; padding: 1px 4px; line-height: 1.3; }
+.ebar .rm { flex-shrink: 0; font-size: 10px; font-weight: 800; opacity: .75; margin-left: auto; padding-left: 4px; }
+.ebar.vip-bar .fchip { background: #FCD34D !important; color: #1A1714; }
+.fac-dots { position: absolute; top: 5px; right: 4px; display: flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; max-width: 70%; }
+.fac-dot { min-width: 15px; height: 15px; border-radius: 8px; font-size: 9px; font-weight: 900; color: #fff; display: flex; align-items: center; justify-content: center; padding: 0 3px; }
+
+/* 보기 전환 토글 */
+.cal-mode-tg { display: flex; background: var(--bg); border-radius: 9px; padding: 3px; gap: 2px; }
+.cmt-btn { border: none; background: transparent; font-family: inherit; font-size: 12px; font-weight: 800; color: #777; padding: 6px 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+.cmt-btn.on { background: var(--surface); color: #1A1714; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.cal-nav-mid { display: flex; align-items: center; gap: 10px; }
+
+/* 시설별 타임라인 */
+.tl-scroll { overflow-x: auto; }
+.tl-grid { --tl-lbl: 168px; min-width: calc(var(--tl-lbl) + var(--tl-days) * 34px); }
+.tl-hrow, .tl-row { display: flex; }
+.tl-hrow { position: sticky; top: 0; z-index: 5; background: #FAF9F6; border-bottom: 1px solid var(--border); }
+.tl-lbl { width: var(--tl-lbl); flex-shrink: 0; position: sticky; left: 0; z-index: 4; background: var(--surface); border-right: 1px solid var(--border); }
+.tl-hrow .tl-lbl { background: #FAF9F6; font-size: 11px; font-weight: 800; color: #888; display: flex; align-items: center; padding: 0 12px; }
+.tl-days { flex: 1; display: grid; grid-template-columns: repeat(var(--tl-days), 1fr); }
+.tl-dh { text-align: center; padding: 5px 0 4px; border-right: 1px solid #EEE; cursor: pointer; line-height: 1.15; }
+.tl-dh .n { font-size: 12px; font-weight: 800; }
+.tl-dh .w { font-size: 9px; font-weight: 700; color: #AAA; }
+.tl-dh.wk { background: #F3F1EC; }
+.tl-dh.td { background: var(--accent); }
+.tl-dh.td .n, .tl-dh.td .w { color: #fff !important; }
+.tl-dh.sel { box-shadow: inset 0 -3px 0 #1D6FA4; }
+.tl-fac { border-bottom: 2px solid var(--border); }
+.tl-fac-hd { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 13px; font-weight: 900; color: #fff; position: sticky; left: 0; width: max-content; }
+.tl-fac-hd .cnt { font-size: 10px; font-weight: 700; opacity: .85; }
+.tl-row { border-top: 1px solid #EEE; }
+.tl-row .tl-lbl { padding: 8px 12px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.tl-sub { font-size: 12px; font-weight: 800; color: #333; display: flex; align-items: center; gap: 5px; }
+.tl-cap { font-size: 10px; color: #999; font-weight: 600; }
+.tl-body { flex: 1; position: relative; }
+.tl-bg { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--tl-days), 1fr); }
+.tl-bg div { border-right: 1px solid #F1EFEA; cursor: pointer; }
+.tl-bg div.wk { background: #FAF9F5; }
+.tl-bg div.td { background: rgba(245,158,11,.10); }
+.tl-bg div.sel { background: rgba(29,111,164,.07); }
+.tl-heat { position: relative; display: grid; grid-template-columns: repeat(var(--tl-days), 1fr); height: 22px; margin: 4px 0 3px; }
+.tl-heat span { margin: 0 1px; border-radius: 4px; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.tl-bars { position: relative; }
+.tl-bar { position: absolute; height: 20px; border-radius: 4px; font-size: 10.5px; font-weight: 700; padding: 0 5px; display: flex; align-items: center; gap: 3px; overflow: hidden; white-space: nowrap; cursor: pointer; z-index: 2; }
+.tl-bar:hover { filter: brightness(.94); }
+.tl-bar.vip { background: #1A1714 !important; color: #FCD34D !important; border-left-color: #FCD34D !important; }
+.tl-bar.sd { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.55) 0 4px, transparent 4px 8px); outline: 1px dashed currentColor; outline-offset: -1px; }
+.tl-lgd { display: flex; flex-wrap: wrap; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11px; color: #666; align-items: center; }
+.tl-lgd i { display: inline-block; width: 16px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+
 
 /* SIDEBAR */
 .detail-sidebar {
@@ -837,9 +887,17 @@ body {
           <div class="cal-card">
             <div class="cal-nav">
               <button class="nav-btn" onclick="prevMonth()">‹</button>
-              <span class="cal-month" id="cal-title"></span>
+              <div class="cal-nav-mid">
+                <span class="cal-month" id="cal-title"></span>
+                <div class="cal-mode-tg">
+                  <button class="cmt-btn on" id="cmt-month" onclick="setCalMode('month')">🗓 월간 달력</button>
+                  <button class="cmt-btn" id="cmt-tl" onclick="setCalMode('tl')">📊 시설별 타임라인</button>
+                </div>
+              </div>
               <button class="nav-btn" onclick="nextMonth()">›</button>
             </div>
+            <div id="tl-wrap" style="display:none"></div>
+            <div id="month-wrap">
             <div class="wday-hdr">
               <div class="wday-cell" style="color:#DC2626">일</div>
               <div class="wday-cell" style="color:#666">월</div>
@@ -850,6 +908,7 @@ body {
               <div class="wday-cell" style="color:#2563EB">토</div>
             </div>
             <div class="cal-body" id="cal-body"></div>
+            </div>
           </div>
         </div>
 
@@ -1111,6 +1170,7 @@ let mobStatus = "all";
 let auditFilterCat = "all";
 let autoSyncTimer = null;
 let chartInstances = {};
+let calMode = "month"; /* 'month' | 'tl' */
 
 const TODAY = (() => {
   const d = new Date();
@@ -1731,7 +1791,7 @@ function getWeekBars(week, y, m) {
     return { ...r, sc, ec, isS, isE };
   }).filter(Boolean);
 
-  pos.sort((a, b) => a.sc - b.sc || (b.ec - b.sc) - (a.ec - a.sc));
+  pos.sort((a, b) => facOrder(a.그룹) - facOrder(b.그룹) || (a.vip === "사용") - (b.vip === "사용") || a.sc - b.sc || (b.ec - b.sc) - (a.ec - a.sc));
   const lanes = [];
   return pos.map(ev => {
     let lane = 0;
@@ -1745,7 +1805,132 @@ function getWeekBars(week, y, m) {
   });
 }
 
+/* ── 시설 표시 보조 ── */
+function facShort(grp) { return String(getLoc(grp).label || grp).replace(/연수원|리조트/g, ""); }
+function facOrder(grp) { const k = Object.keys(LOCS); const i = k.indexOf(grp); return i < 0 ? 99 : i; }
+
+function setCalMode(m) {
+  calMode = m;
+  document.getElementById("cmt-month").classList.toggle("on", m === "month");
+  document.getElementById("cmt-tl").classList.toggle("on", m === "tl");
+  document.getElementById("month-wrap").style.display = m === "month" ? "" : "none";
+  document.getElementById("tl-wrap").style.display = m === "tl" ? "" : "none";
+  renderCal();
+}
+
 function renderCal() {
+  document.getElementById("cal-title").textContent = `${curYear}년 ${MONTHS[curMonth]}`;
+  if (calMode === "tl") renderTimeline(); else renderMonthCal();
+}
+
+/* ── 시설별 타임라인 (가로: 날짜 / 세로: 시설·객실 구분) ── */
+function packLanes(items) {
+  items.sort((a, b) => a.s - b.s || (b.e - b.s) - (a.e - a.s));
+  const lanes = [];
+  items.forEach(it => {
+    let l = 0;
+    while (lanes[l] && lanes[l].some(([s, e]) => !(it.e < s || it.s > e))) l++;
+    (lanes[l] = lanes[l] || []).push([it.s, it.e]);
+    it.lane = l;
+  });
+  return lanes.length;
+}
+
+function renderTimeline() {
+  const dim = new Date(curYear, curMonth + 1, 0).getDate();
+  const mS = dk(curYear, curMonth, 1), mE = dk(curYear, curMonth, dim);
+  const mEnd1 = addDay(mE, 1);
+  const days = [];
+  for (let d = 1; d <= dim; d++) {
+    const ds = dk(curYear, curMonth, d), dow = new Date(curYear, curMonth, d).getDay();
+    days.push({ d, ds, dow, wk: dow === 0 || dow === 6, td: ds === TODAY, sel: selDay === d });
+  }
+  const dayCls = x => `${x.wk ? "wk" : ""}${x.td ? " td" : ""}${x.sel ? " sel" : ""}`;
+  const BH = 20, BG = 3;
+
+  let h = `<div class="tl-scroll"><div class="tl-grid" style="--tl-days:${dim}">`;
+  h += `<div class="tl-hrow"><div class="tl-lbl">시설 / 객실</div><div class="tl-days">` +
+    days.map(x => `<div class="tl-dh ${dayCls(x)}" onclick="selDay_(${x.d})"><div class="n" style="${x.dow===0?'color:#DC2626':x.dow===6?'color:#2563EB':''}">${x.d}</div><div class="w">${WEEK[x.dow]}</div></div>`).join("") +
+    `</div></div>`;
+
+  const grps = Object.keys(LOCS).filter(g => !filterLoc || g === filterLoc);
+  grps.forEach(grp => {
+    const loc = getLoc(grp);
+    const cap = ROOM_CAPACITY[grp];
+    const rows = DATA.filter(r => r.그룹 === grp && isRowInPeriod(r, mS, mE));
+
+    /* 객실 구분 레인: 솔샘처럼 VIP룸이 있으면 일반/VIP 분리 */
+    const subs = [];
+    if (cap && cap.vip > 0) {
+      subs.push({ key: "reg", name: "일반 객실", capN: cap.regular, rows: rows.filter(r => r.vip !== "사용" || (r.방수 || 0) > 0), vip: false });
+      subs.push({ key: "vip", name: "⭐ VIP룸", capN: cap.vip, rows: rows.filter(r => r.vip === "사용"), vip: true });
+    } else {
+      subs.push({ key: "all", name: cap ? "객실" : "예약", capN: cap ? cap.regular : null, rows, vip: false });
+    }
+
+    h += `<div class="tl-fac"><div class="tl-fac-hd" style="background:${loc.color}">${escHtml(loc.label)}<span class="cnt">${rows.length}건${cap ? ` · 일반 ${cap.regular}실${cap.vip ? ` + VIP ${cap.vip}실` : ""}` : " · 외부 제휴"}</span></div>`;
+
+    subs.forEach(sub => {
+      /* 일자별 사용량 히트맵 */
+      const heat = days.map(x => {
+        const on = sub.rows.filter(r => isOvernightOnDay(r, x.ds));
+        const used = sub.vip ? on.length : on.reduce((s, r) => s + (cap ? (r.방수 || 0) : 1), 0);
+        const sd = sub.rows.filter(r => r.시작 === r.종료 && r.시작 === x.ds).length;
+        let bg = "transparent", fg = "#BBB", txt = "";
+        if (sub.capN) {
+          const pct = used / sub.capN;
+          if (used > sub.capN) { bg = "#991B1B"; fg = "#fff"; }
+          else if (pct >= 1) { bg = "#FCA5A5"; fg = "#7F1D1D"; }
+          else if (pct >= .7) { bg = "#FDE68A"; fg = "#78350F"; }
+          else if (used > 0) { bg = loc.light; fg = loc.color; }
+          txt = used > 0 ? (sub.capN === 1 ? (sub.vip ? "⭐" : "●") : `${used}/${sub.capN}`) : (sd ? "당" : "");
+          if (!used && sd) fg = "#999";
+        } else if (used || sd) { bg = loc.light; fg = loc.color; txt = String(used + sd); }
+        return `<span style="background:${bg};color:${fg}" onclick="selDay_(${x.d})" title="${x.ds} ${sub.name}: ${used}${sub.capN ? "/" + sub.capN : "건"}${sd ? ` · 당일 ${sd}건` : ""}">${txt}</span>`;
+      }).join("");
+
+      /* 예약 바 */
+      const items = sub.rows.map(r => {
+        const effEnd = r.시작 === r.종료 ? addDay(r.시작, 1) : r.종료;
+        const s = r.시작 < mS ? 0 : diffDays(mS, r.시작);
+        const e = (effEnd > mEnd1 ? dim : diffDays(mS, effEnd)) - 1;
+        if (e < s) return null;
+        return { r, s, e, cutL: r.시작 < mS, cutR: effEnd > mEnd1 };
+      }).filter(Boolean);
+      const nL = packLanes(items);
+      const barsH = Math.max(1, nL) * (BH + BG) + 4;
+
+      const bars = items.map(it => {
+        const r = it.r, idx = DATA.indexOf(r);
+        const lp = (it.s / dim * 100).toFixed(3), wp = ((it.e - it.s + 1) / dim * 100).toFixed(3);
+        const isSD = r.시작 === r.종료;
+        const rm = sub.vip ? "VIP" : (r.방수 > 0 ? `${r.방수}실` : "");
+        const rad = `${it.cutL ? 0 : 4}px ${it.cutR ? 0 : 4}px ${it.cutR ? 0 : 4}px ${it.cutL ? 0 : 4}px`;
+        return `<div class="tl-bar${sub.vip ? " vip" : ""}${isSD ? " sd" : ""}" style="left:calc(${lp}% + 2px);width:calc(${wp}% - 4px);top:${it.lane * (BH + BG) + 2}px;background:${loc.light};color:${loc.color};border-left:3px solid ${it.cutL ? "transparent" : loc.color};border-radius:${rad}"
+          onmouseenter="showTT(event,${idx})" onmouseleave="hideTT()" onclick="openModalByIdx(${idx},event)">${it.cutL ? "◂ " : ""}${isSD ? "[당일] " : ""}${escHtml(r.부서)}${rm ? ` <b style="opacity:.7">${rm}</b>` : ""}</div>`;
+      }).join("");
+
+      h += `<div class="tl-row"><div class="tl-lbl"><div class="tl-sub">${sub.name}</div><div class="tl-cap">${sub.capN ? `정원 ${sub.capN}실` : "정원 정보 없음"} · ${sub.rows.length}건</div></div>
+        <div class="tl-body"><div class="tl-bg">${days.map(x => `<div class="${dayCls(x)}" onclick="selDay_(${x.d})"></div>`).join("")}</div>
+          <div class="tl-heat">${heat}</div>
+          <div class="tl-bars" style="height:${barsH}px">${bars || ""}</div>
+        </div></div>`;
+    });
+    h += `</div>`;
+  });
+  if (!grps.length) h += `<div style="padding:30px;text-align:center;color:#AAA">표시할 시설이 없습니다</div>`;
+  h += `</div></div>`;
+  h += `<div class="tl-lgd"><b style="color:#333">사용량 칸</b>
+    <span><i style="background:#EEE"></i>여유</span><span><i style="background:#FDE68A"></i>70% 이상</span>
+    <span><i style="background:#FCA5A5"></i>만실</span><span><i style="background:#991B1B"></i>초과(중복)</span>
+    <span style="margin-left:8px"><b style="color:#333">예약 바</b></span>
+    <span><i style="background:#1A1714;border-left:3px solid #FCD34D"></i>VIP룸</span>
+    <span><i style="background:repeating-linear-gradient(135deg,#ddd 0 3px,#fff 3px 6px);outline:1px dashed #999"></i>당일치기</span>
+    <span>◂ 전월부터 이어짐</span></div>`;
+  document.getElementById("tl-wrap").innerHTML = h;
+}
+
+function renderMonthCal() {
   document.getElementById("cal-title").textContent = `${curYear}년 ${MONTHS[curMonth]}`;
   const weeks = getWeeks(curYear, curMonth);
   const BH = 22, BG = 3, TP = 8;
@@ -1780,7 +1965,10 @@ function renderCal() {
           const vipTxt = (cap.vip > 0 && usedVip > 0) ? (usedVip > cap.vip ? ` ⭐${usedVip}` : " ⭐") : "";
           badgeHtml = `<span class="room-badge ${cls}">${usedRegular}/${cap.regular}${vipTxt}</span>`;
         } else {
-          badgeHtml = `<span class="cnt-badge">${cnt}</span>`;
+          const byF = {};
+          dayRows.forEach(r => { byF[r.그룹] = (byF[r.그룹] || 0) + 1; });
+          badgeHtml = `<span class="fac-dots">` + Object.keys(byF).sort((a, b) => facOrder(a) - facOrder(b))
+            .map(g => `<span class="fac-dot" style="background:${getLoc(g).color}" title="${escHtml(getLoc(g).label)} ${byF[g]}건">${byF[g]}</span>`).join("") + `</span>`;
         }
       }
 
@@ -1809,7 +1997,10 @@ function renderCal() {
         const bl = b.isS ? `3px solid ${loc.color}` : "none";
         const isVip = b.vip === "사용";
         const isSameDay = b.시작 === b.종료;
-        const label = b.isS ? `${isSameDay?"[당일] ":""}${escHtml(b.부서)}` : "";
+        const showChip = !filterLoc || isVip;
+        const chip = showChip ? `<span class="fchip" style="background:${loc.color}">${isVip ? `${escHtml(facShort(b.그룹))} VIP` : escHtml(facShort(b.그룹))}</span>` : "";
+        const rmTxt = b.방수 > 0 ? `${b.방수}실` : "";
+        const label = `${chip}<span style="overflow:hidden;text-overflow:ellipsis">${b.isS ? "" : "… "}${isSameDay?"[당일] ":""}${escHtml(b.부서)}</span>${b.isS && rmTxt ? `<span class="rm">${rmTxt}</span>` : ""}`;
         const idx = DATA.indexOf(DATA.find(x => x.rowNum === b.rowNum));
 
         h += `<div class="ebar ${cls}${isVip?" vip-bar":""}${isSameDay?" sameday-bar":""}"
@@ -1909,7 +2100,7 @@ function renderLgd() {
       <span class="lgd-cap">${capTxt}</span>
     </div>`;
   });
-  h += `<div class="lgd-note">⭐ 금색 테두리 = VIP룸(별도 운영) · 점선 = 당일치기(0박)</div>`;
+  h += `<div class="lgd-note">⭐ 검정 바 + 금색 글자 = VIP룸(별도 운영) · 빗금/점선 = 당일치기(0박) · 같은 시설 예약끼리 모아서 표시</div>`;
   document.getElementById("lgd-card").innerHTML = h;
 
   const sel = document.getElementById("loc-select");
